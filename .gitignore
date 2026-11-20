@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build intermediates & offline vendor cache (auto-fetched from China mirror)
+build/
+.cache/
+audit_*.json
+
+# Compiled binaries / CUDA artifacts
+*.exe
+*.o
+*.obj
+*.out
+*.exp
+*.lib
+*.aux
+*.log
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Office / OS temporary files
+~$*
+.DS_Store
+Thumbs.db
