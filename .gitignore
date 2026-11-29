@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Compiled binaries / CUDA artifacts
+*.exe
+*.o
+*.obj
+*.out
+*.exp
+*.lib
+
+# Office / OS temporary files
+~$*
+.DS_Store
+Thumbs.db
