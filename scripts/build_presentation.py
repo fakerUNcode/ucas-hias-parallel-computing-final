@@ -528,7 +528,7 @@ def format_html_text(txt: str) -> str:
     return t
 
 
-def build_html(out_html):
+def build_html(out_html, asset_prefix=""):
     print("正在生成 58 页高保真 HTML 幻灯片 ...")
     total = len(SLIDES)
     parts = ["""<!DOCTYPE html>
@@ -712,7 +712,7 @@ def build_html(out_html):
 <div class="split-wrap">
   <div class="cards-col">{''.join(pts_html)}</div>
   <div class="img-panel">
-    <img src="{s['img']}" alt="figure"/>
+    <img src="{asset_prefix}{s['img']}" alt="figure"/>
     <div class="img-cap">{html.escape(clean_plain_text(s.get('img_caption', '')))}</div>
   </div>
 </div>"""
@@ -723,7 +723,7 @@ def build_html(out_html):
                 body_html = f"""
 <div class="fullimg-wrap">
   <div class="fullimg-box">
-    <img src="{s['img']}" alt="figure"/>
+    <img src="{asset_prefix}{s['img']}" alt="figure"/>
     <div class="img-cap">{html.escape(clean_plain_text(s.get('img_caption', '')))}</div>
   </div>
   <div class="fullimg-pts">{''.join(pts_html)}</div>
@@ -795,20 +795,25 @@ def export_pdf(html_path, pdf_path):
     print(f"PDF 导出成功: {abs_pdf} ({os.path.getsize(abs_pdf):,} bytes)")
 
 
-def sync_to_docs(files):
-    docs_dir = os.path.join(BASE_DIR, "docs")
-    os.makedirs(docs_dir, exist_ok=True)
-    for f in files:
-        shutil.copy2(os.path.join(BASE_DIR, f), os.path.join(docs_dir, f))
-    print("已同步最新 PPTX / HTML / PDF 到 docs/ 目录")
-
-
-if __name__ == "__main__":
+def build_all_presentations():
     pptx_name = "大作业_论文精读_ROLLER_OSDI2022.pptx"
     html_name = "大作业_论文精读_ROLLER_OSDI2022.html"
     pdf_name  = "大作业_论文精读_ROLLER_OSDI2022.pdf"
 
-    build_pptx(os.path.join(BASE_DIR, pptx_name))
-    build_html(os.path.join(BASE_DIR, html_name))
-    export_pdf(os.path.join(BASE_DIR, html_name), os.path.join(BASE_DIR, pdf_name))
-    sync_to_docs([pptx_name, html_name, pdf_name])
+    deliv_dir = os.path.join(BASE_DIR, "deliverables")
+    build_dir = os.path.join(BASE_DIR, "build")
+    os.makedirs(deliv_dir, exist_ok=True)
+    os.makedirs(build_dir, exist_ok=True)
+
+    pptx_path = os.path.join(deliv_dir, pptx_name)
+    html_path = os.path.join(build_dir, html_name)
+    pdf_path  = os.path.join(deliv_dir, pdf_name)
+
+    build_pptx(pptx_path)
+    # HTML 位于 build/ 下，图片路径改为 ../assets/...
+    build_html(html_path, asset_prefix="../")
+    export_pdf(html_path, pdf_path)
+
+
+if __name__ == "__main__":
+    build_all_presentations()
