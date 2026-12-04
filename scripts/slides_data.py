@@ -276,6 +276,147 @@ SLIDES = [
             }
         ],
         "callout": "过渡到第 3 章：下面深入解剖 ROLLER 最核心的数据结构——rTile 是如何通过 4 条数学规则把硬件规格“焊死”在形状里的。"
+    },
+
+    # =========================================================================
+    # Module 2: 3.1 Tensor Expression & rTile (P14 - P21)
+    # =========================================================================
+    {
+        "id": 14,
+        "type": "divider",
+        "section": "MODULE 02 · SEC 3.1",
+        "title": "3.1 Tensor Expression & rTile",
+        "subtitle": "rTile 数据结构、四大硬件与张量对齐规则、精确 Bank Padding 公式，以及 Data Reuse Score 数学推导"
+    },
+    {
+        "id": 15,
+        "type": "split_img",
+        "section": "3.1 RTILE ABSTRACTION",
+        "title": "2.1 张量表达式与 rTile 的核心数据结构",
+        "subtitle": "解析 Figure 3 & Figure 4：逻辑形状与物理布局如何封装进统一对象",
+        "img": "assets/paper_figs/fig3_4_rtile_struct.png",
+        "img_caption": "论文 Figure 3 & 4: rTile 类定义及由 [i, j, k] 推导 MatMul 输入输出 DataTile 的示例",
+        "points": [
+            {
+                "subtitle": "Index-based Tensor Expression",
+                "body": "采用 Halide/TVM 风格的索引 lambda 表达式描述算子，例如矩阵乘：\nC = compute((M,N), lambda i,j: sum(A[i,k] * B[k,j]))\n该式统一涵盖了 MatMul、Conv、Pooling、Reduction、Element-wise 等绝大部分 DNN 算子。"
+            },
+            {
+                "subtitle": "rTile 两大核心字段（Fig 3）",
+                "body": "• shape：rTile 的逻辑维度形状（如 MatMul 中的 [i, j, k]）；\n• storage_padding：控制该 tile 在物理存储介质中的对齐填充步长（解决 Bank 冲突与越界）；\n• GetInputDataTiles() / GetOutputDataTiles()：如图 4 所示，从计算切片 [i, j, k] 自动反推出输入切片 A[i, k]、B[k, j] 和输出切片 C[i, j]。"
+            }
+        ],
+        "callout": "设计精髓：把‘逻辑计算切片 shape’与‘物理存储排布 storage_padding’绑定在一个抽象类里，统一向后传递。"
+    },
+    {
+        "id": 16,
+        "type": "cards",
+        "section": "3.1 ALIGNMENT RULES (1/4)",
+        "title": "2.2 对齐规则一：硬件执行单元对齐 (Execution Unit Alignment)",
+        "subtitle": "让计算切片粒度与物理并行执行单元的最小调度颗粒度严丝合缝",
+        "points": [
+            {
+                "subtitle": "GPU SIMT Warp 对齐（呼应课件 L05-01）",
+                "body": "原文：'if running on a warp of threads in a GPU, the size of shape in the rTile should be a multiple of the warp size, e.g., 32, for maximal computing efficiency.'\n深度解读：GPU 以 32 线程的 Warp 为最小发射调度单位。若线程块规模或空间映射不是 32 的倍数，必然出现半空闲 Warp（算力空转）。"
+            },
+            {
+                "subtitle": "专用矩阵单元 TensorCore 与 SM 因子对齐",
+                "body": "原文：'When using TensorCore in NVIDIA GPUs, the rTile shape should be a multiple of 16×16×16. Similarly, an rTile executed on a streaming multi-processor (SM) should align its size as a factor of execution unit number on the SM.'\n深度解读：V100 每个 SM 有 4 个 Warp Scheduler，因此单 SM 内的并行度与 TensorCore WMMA 指令形状（16×16×16）均作为硬约束直接写入 GetNextAlignedAxisSize。"
+            }
+        ],
+        "callout": "工程价值：彻底杜绝不整除 Warp 或非 WMMA 尺寸的无效分块进入后续阶段。"
+    },
+    {
+        "id": 17,
+        "type": "split_img",
+        "section": "3.1 ALIGNMENT RULES (2/4 & 3/4)",
+        "title": "2.3 对齐规则二与三：内存事务对齐 & 无 Bank 冲突填充",
+        "subtitle": "对照 Figure 5：论文如何用精确代数公式解决 Coalescing 与 Bank Conflict",
+        "img": "assets/paper_figs/fig5_alignment.png",
+        "img_caption": "论文 Figure 5: (a) 内存事务对齐加载；(b) Bank Conflict-Free 精确填充示意",
+        "points": [
+            {
+                "subtitle": "规则二：内存事务对齐 (Memory Transaction, Fig 5a)",
+                "body": "每个 DataTile 的最内层连续维度（Leading dimension）必须是硬件内存事务长度的整数倍（V100/K80 为 32B=8 float，AMD MI50 为 64B）。配合缓存对齐分配，确保一次突发读取零浪费字节。"
+            },
+            {
+                "subtitle": "规则三：精准 Bank Padding 公式 (Fig 5b)",
+                "body": "设内存共有 B 个 Bank、每个 Bank 宽 L 字节。下层 DataTile 前导维长为 N，被上层前导维长 n 的 Tile 跨步读取时，在存储时沿 N 添加如下精确填充：\n    pad = (BL − N mod (BL) + L · ⌈n / L⌉) mod (BL)\n图 5(b) 中 [3,4] 跨 4 个 Bank 被 [3,1] 按列读：B=4, L=1, N=4, n=1 → pad = (4 − 0 + 1) mod 4 = 1，错开 1 格即彻底无冲突。"
+            }
+        ],
+        "callout": "对照个人笔记：比我在 02-Bank-Conflict.md 里手写的硬编码 +1 padding 更加通用，连 K80 的 L=8 字节特殊架构都能自动算出正确 pad。"
+    },
+    {
+        "id": 18,
+        "type": "cards",
+        "section": "3.1 ALIGNMENT RULES (4/4)",
+        "title": "2.4 对齐规则四：张量形状对齐与带界填充 (Tensor Shape Alignment)",
+        "subtitle": "当输入矩阵尺寸不规则（如 N=1000）无法被 rTile 整除时，如何在性能与算力浪费间权衡？",
+        "points": [
+            {
+                "subtitle": "不整除引发的两难困局",
+                "body": "如果张量维长 Ni 不能被 rTile 的维度大小 Si 整除，就会留下边界残余部分——要么引入复杂的分支判断边界检查（if (row < M && col < N)，导致 Warp 发散和指令膨胀），要么直接用无条件零填充（Padding）。"
+            },
+            {
+                "subtitle": "ROLLER 的带界参数 ε 约束公式",
+                "body": "为了避免大尺寸 rTile 填充导致算力白白空算，ROLLER 在 Dimension i 上施加冗余计算比率上限 ε：\n    (Si − (Ni mod Si)) / Ni ≤ ε\n只有满足浪费比例不超过 ε 的对齐尺寸 Si 才被允许枚举。实际工程中，全局 DRAM 张量由外部框架（TF/PyTorch）分配，因此 ROLLER 只在 L1 共享内存层施加零填充（如 MatMul 补 0.0f，§4 Tensor padding）。"
+            }
+        ],
+        "callout": "优雅折中：既保留了干净无分支的内循环，又用阈值 ε 严密锁死了填充带来的额外 FLOPs 损耗。"
+    },
+    {
+        "id": 19,
+        "type": "cards",
+        "section": "3.1 DERIVING RTILES & DATA REUSE",
+        "title": "2.5 枚举接口与关键指标：Data Reuse Score 公式深度剖析",
+        "subtitle": "当多个轴都可以扩大 rTile 时，先扩大哪个轴性价比最高？",
+        "points": [
+            {
+                "subtitle": "增量对齐尺寸枚举接口",
+                "body": "vector<int> GetNextAlignedAxisSize(rTile T, Dev d)\n该接口根据硬件规范 d 和四条对齐原则，返回当前 rTile T 沿着每个维度扩张后的下一个合法对齐尺寸。可扩展性极强——若需支持新硬件特性，只需在此接口内追加对齐约束即可。"
+            },
+            {
+                "subtitle": "单位内存成本的访存节省效率：Data Reuse Score",
+                "body": "假设沿第 i 轴扩大至新尺寸 T'i，定义该轴的 Data Reuse Score 为：\n    Si = [ Q(T) − Q(T'i) ] / [ F(T'i) − F(T) ]\n其中 Q(T) 为以粒度 T 执行时的总访存流量（MemTraffic），F(T) 为对应的存储空间占用（MemFootprint）。\n物理直觉：分母是‘多占了多少片上内存空间’，分子是‘帮下层省了多少访存流量’。Si 越大，说明朝该轴扩大的边际收益越高。"
+            }
+        ],
+        "callout": "衔接 L06-02：这实质上是 Roofline 模型在多维张量空间中的‘边际运算强度增量梯度’，永远沿着最陡峭的斜率向上爬。"
+    },
+    {
+        "id": 20,
+        "type": "cards",
+        "section": "3.1 CASE STUDY · 手工算例",
+        "title": "2.6 算例演算：在 MatMul 中 Data Reuse Score 如何指导扩张？",
+        "subtitle": "直观理解为什么扩大 M/N 轴和扩大 K 轴对 DRAM 流量和片上容量的影响完全不同",
+        "points": [
+            {
+                "subtitle": "假设当前 L1 Tile = (m, n, k)，全局矩阵 (M, N, K)",
+                "body": "• 占用的 L1 共享内存：F(m, n, k) ≈ (m·k + k·n) × 4 Bytes；\n• 对应的全局 L2(DRAM) 总访存量：Q(m, n, k) = (M/m)·(N/n)·(m·K + K·n)·4 = 4MNK · (1/n + 1/m) Bytes。\n注意：在单次遍历 K 的调度下，L2 DRAM 总流量 Q 居然主要取决于 1/n + 1/m，而 K 分块 k 主要影响共享内存容量和同步次数。"
+            },
+            {
+                "subtitle": "沿 M/N 均衡扩大 vs 偏科扩大",
+                "body": "若当前 m=16, n=64，则 1/m 远大于 1/n。此时扩大 m 到 32 能让 1/m 骤降一半（ΔQ 极大），而消耗的共享内存增量相同——因此 Data Reuse Score 会自动引导算法把正方形/近正方形维度轮流对称撑大（16×16 → 32×16 → 32×32 → 64×64），自然收敛到高运算强度形状。"
+            }
+        ],
+        "callout": "核心奥秘：Data Reuse Score 自动重现了数值分析专家几十年总结出的“近正方形块最小化周长/面积比”经典定理。"
+    },
+    {
+        "id": 21,
+        "type": "cards",
+        "section": "3.1 SUMMARY",
+        "title": "2.7 小结：rTile 如何彻底终结传统搜索空间爆炸？",
+        "subtitle": "从百万级盲搜到几十个合法物理积木的空间大幅收敛",
+        "points": [
+            {
+                "subtitle": "四把剪刀修剪出的极简空间",
+                "body": "1. 执行单元对齐 → 剪掉非 Warp/TensorCore 倍数；\n2. 内存事务对齐 → 剪掉非 32B/64B 事务对齐；\n3. Bank 对齐 → 直接解析计算 storage_padding 消冲突，不参与维度搜参；\n4. 张量形状边界 ε → 剪掉浪费算力过大的极端大块。"
+            },
+            {
+                "subtitle": "衔接第 3.2 节",
+                "body": "有了合法的 rTile 积木与指明扩张方向的 Data Reuse Score，接下来看 ROLLER 如何沿着硬件存储金字塔把它们拼装成完整的 rProgram。"
+            }
+        ],
+        "callout": "方法论闭环：rTile 负责‘单块合法’，下一节 Scale-up-then-Scale-out 负责‘全卡最优拼装’。"
     },
 ]
 
