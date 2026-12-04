@@ -20,7 +20,8 @@ All theoretical derivations and local code artifacts are explicitly anchored to 
 
 | Artifact | Path | Description |
 | :--- | :--- | :--- |
-| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36-slide mechanism-first deck (14 original paper figures + 4 tone-on-tone charts, clickable repo links) |
+| **Interactive Deck (HTML)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | Offline browser presentation (Gaussian blur + matte texture hybrid, dual Tone-on-Tone palettes, light/dark themes, keyboard nav) |
+| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36-slide mechanism-first deck (14 original paper figures + 4 Tone-on-Tone charts, clickable repo links) |
 | **Presentation Deck (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | Print-ready 36-slide PDF export rendered with LXGW WenKai typography |
 | **Technical Report (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart`-styled report (LXGW WenKai + KaTeX Computer Modern math, `booktabs` tables) |
 | **LaTeX Source** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | Compilable XeLaTeX (`ctexart` + `LXGW WenKai`) source file |
