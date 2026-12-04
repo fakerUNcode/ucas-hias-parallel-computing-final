@@ -323,7 +323,7 @@ $$
 
 ### 7.2 源码与在线仓库导航索引
 
-为保持本报告专注于科学原理、抽象算法思想与实验归因，全部可复现代码、LaTeX 源码、58 页逐节精读幻灯片、`DESIGN.md` 视觉设计规范及 6 篇分层学习文档均已整理并发布于项目 GitHub 仓库（https://github.com/fakerUNcode/ucas-hias-parallel-computing-final），按职责索引如下：
+为保持本报告专注于科学原理、抽象算法思想与实验归因，全部可复现代码、LaTeX 源码、60 页逐节精读幻灯片（含 40 页英文原文摘录与 18 张 56:44 均衡配图）、`DESIGN.md` 视觉设计规范及 6 篇分层学习文档均已整理并发布于项目 GitHub 仓库（https://github.com/fakerUNcode/ucas-hias-parallel-computing-final），按职责索引如下：
 
 | 核心算法与实验环节 | 对应源码文件 | 模块重点导读 |
 | :--- | :--- | :--- |
