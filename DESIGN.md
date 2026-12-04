@@ -100,8 +100,9 @@ elevation:
 
 ## 4. Component Stylings
 
-- **Asymmetric Editorial Cover (P01 / P58)**: Warm `#FAF9F6` canvas with soft upper-right sky-blue radial glow; left 67% holds pill badge, negative-tracking title, subtitle, hairline divider, and a **Gemini Floating Prompt Pill** hosting the clickable GitHub repository URL; right 33% holds a hairline-separated academic publication colophon.
-- **Airy Chapter Dividers**: Warm `#FAF9F6` canvas with soft sky-blue glow wash, oversized muted chapter index (`01`–`07`), crisp horizontal hairline rule, charcoal title, and subtitle.
+- **Asymmetric Editorial Cover (P01 / P60)**: Warm `#FAF9F6` canvas with soft upper-right sky-blue radial glow; left 67% holds pill badge, negative-tracking title, subtitle, hairline divider, and a **Gemini Floating Prompt Pill** hosting the clickable GitHub repository URL; right 33% holds a hairline-separated academic publication colophon.
+- **Airy Chapter Dividers**: Warm `#FAF9F6` canvas with soft sky-blue glow wash, oversized muted chapter index (`01`–`05`), crisp horizontal hairline rule, charcoal title, and subtitle.
+- **First-Class Original Paper Excerpt Box (`.excerpt-box`)**: Calm `#F0F4F9` Gemini shell with a `3px solid #1A73E8` left hairline, uppercase monospace section tag (`ORIGINAL TEXT · §X.Y`), and italic Georgia/Segoe UI verbatim English paper excerpts across 40 reading slides.
 - **Hairline Content Cards**: Pure white `#FFFFFF` with `1px solid #E3E5E8`, `12px` radius, subtle numbered index pill (`01`, `02`, `03`) in `#EDF4FF` / `#0B57D0`—zero heavy 4px solid side stripes.
 - **Paper Excerpt Blocks (`.en-quote`)**: Calm `#F0F4F9` surface with a `2px solid #A8C7FA` left hairline and italic typography.
 - **Gemini Floating Callout Pill**: Soft `#F0F4F9` / `#FFFFFF` pill (`border-radius: 14px`) with `1px solid #D3E3FD` sky border and whisper sky-blue glow shadow.
@@ -111,7 +112,7 @@ elevation:
 ## 5. Layout Principles
 
 - **16:9 Slide Geometry (`16in × 9in` / `13.333in × 7.5in`)**: Consistent `4.6%` (`0.62in`) safe margins, quiet running header separated by a crisp `1px #E3E5E8` hairline.
-- **Layout Rhythm Across 58 Slides**: Alternates cleanly across asymmetric `cover`, airy `divider`, 3×3 `toc`, `split_img`, `full_img`, `table`, `code_split`, and 2/3/4 hairline `cards`.
+- **Layout Rhythm Across 60 Slides (Zero Image Monopolies)**: Alternates evenly across asymmetric `cover`, airy `divider`, 3×3 `toc`, **56:44 balanced `split_img`** (left verbatim excerpt + analytical cards, right figure — zero `full_img` monopolies), `table` (`booktabs` + excerpt), `code_split`, and 2/3/4 hairline `cards` (+ excerpt).
 - **Figure Hygiene**: All 14 cropped OSDI '22 figures and 4 custom Gemini-styled 300-DPI Matplotlib plots sit inside pure `#FFFFFF` hairline frames (`14px` radius) with `object-fit: contain`.
 
 ## 6. Depth & Elevation
