@@ -662,6 +662,194 @@ SLIDES = [
             }
         ],
         "callout": "全栈视野：单核靠 Scale-up，单算子靠 Scale-out，多分支整网靠 Rammer 算子间共调度。"
+    },
+
+    # =========================================================================
+    # Module 5: 5 Evaluation (P35 - P44)
+    # =========================================================================
+    {
+        "id": 35,
+        "type": "divider",
+        "section": "MODULE 05 · SEC 5",
+        "title": "5 Evaluation",
+        "subtitle": "4 主流模型 × 6 类 119 算子 × 4 种异构芯片（V100 / K80 / MI50 / IPU）全面评测数据拆解"
+    },
+    {
+        "id": 36,
+        "type": "table",
+        "section": "5 EVALUATION SETUP",
+        "title": "5.1 实验基准配置与代表性算子集（Table 1）",
+        "subtitle": "从 BERT-Large、ResNet、NASNet、LSTM（默认 batch=128）抽取 6 类共 119 个真实算子",
+        "headers": ["算子类别 (总计 119 个)", "样本数", "Table 1 代表性形状配置示例", "体系结构测试侧重点"],
+        "rows": [
+            ["MatMul (矩阵乘)", "7", "M0(65536,2,1024) · M1(128,4032,1000) · M2(65536,1024,4096)", "瘦长矩阵 / 非整除 N=1000 / 超大计算密集"],
+            ["Conv2D (标准卷积)", "44", "C0(128,128,28²,3×3) · C1(128,128,58²,S=2) · C2(128,256,30²,S=2)", "高维空间映射、不同步长与通道对齐"],
+            ["DepthwiseConv", "23", "D0(128,84,83²,5×5,S=2) · D1(42 ch) · D2(1×1)", "典型低算术强度、访存极度受限算子"],
+            ["Element-wise (ReLU)", "28", "E0(128,1008,42²) · E1(128,256,14²) · E2(128,1024,14²)", "纯内存带宽极限测试与轴融合"],
+            ["AvgPool (平均池化)", "13", "P0(128,168,83²,K=1) · P1(128,617,21²,K=3) · P2(42 ch)", "奇异质数通道 (617) 与边界对齐"],
+            ["ReduceMean (归约)", "4", "R0(128,512,1024,axis=2) · R1(65536,1024) · R2(128,4032,11²)", "归约轴同核局部性与跨线程归约"]
+        ],
+        "callout": "对比基线：TF(CudaLib: cuBLAS/cuDNN)、TVM (AutoTVM+XGBoost, 1000步)、Ansor (1000步)，每算子运行 1000 次取均值。"
+    },
+    {
+        "id": 37,
+        "type": "full_img",
+        "section": "5.1 EVALUATION ON V100 · FIG 10",
+        "title": "5.2 V100 119 个算子全量执行延迟对比（Figure 10）",
+        "subtitle": "横跨大算子（>5ms 对数轴）与中小型算子，全面对阵 CudaLib、TVM 与 Ansor",
+        "img": "assets/paper_figs/fig10_v100_ops.png",
+        "img_caption": "论文 Figure 10: NVIDIA V100 上全部 119 个算子执行时间（ms，越低越好）",
+        "points": [
+            {
+                "subtitle": "对比商业库 CudaLib (cuBLAS / cuDNN)",
+                "body": "81.5% 算子在 10% 差距内持平，59.7% 甚至快于 CudaLib。少量落后集中于 3×3 及以上卷积（因 cuDNN 使用 Winograd 数值优化算法，非通用张量表达式所表达）。"
+            },
+            {
+                "subtitle": "对比 SOTA 编译器 TVM / Ansor",
+                "body": "分别在 72.3% / 80.7% 算子上持平或更优。尤其在最耗时的 15 个大算子（>5ms，最高 343ms）上，ROLLER 平均比 TVM 快 1.85×、比 Ansor 快 1.27×。"
+            }
+        ]
+    },
+    {
+        "id": 38,
+        "type": "split_img",
+        "section": "5.1 COMPILATION TIME & SCALING",
+        "title": "5.3 编译时间跨越三个数量级（Figure 11）与 Batch 扩展性（Fig 12–13）",
+        "subtitle": "从 0.66 小时到 0.43 秒的质变，以及大模型/卷积大 Batch 下的线性扩展优势",
+        "img": "assets/paper_figs/fig11_compile_time.png",
+        "img_caption": "论文 Figure 11: 119 算子按编译耗时排序（Y 轴上子图为对数坐标，单位：秒）",
+        "points": [
+            {
+                "subtitle": "编译耗时实测（Fig 11）：>1000× 提速。",
+                "body": "• TVM 平均 0.65 小时（最高 7.89 小时，前 40 个 element/reduce 用手写模板 <10s）；\n• Ansor 对全算子均建搜索空间，平均 0.66 小时（最高 2.17 小时）；\n• ROLLER-top1 平均仅 0.43 秒（绝大多数 < 1s）；ROLLER-top10 平均 13.3 秒（最慢仅 43s，主要花在 nvcc 编译与 10 个候选上卡复测）。"
+            },
+            {
+                "subtitle": "Batch 扩展性结论（Fig 12 & Fig 13 摘要）",
+                "body": "BERT MatMul 随 M 从 512 扩至 16K，ROLLER 呈完美线性缩放且媲美 cuBLAS，比不稳定的 TVM 平均快 11.2×（最高 36.1×）；ResNet Conv2D 平均比 Ansor 快 1.25×、比 TVM 快 1.54×（Ansor 在 batch>2048 时直接搜索失败）。"
+            }
+        ],
+        "callout": "规模壁垒：越是大算子、大 Batch，传统搜索空间越膨胀且易失败，而 ROLLER 因内存容量限制使得递归深度有严格上界，编译耗时几乎恒定。"
+    },
+    {
+        "id": 39,
+        "type": "full_img",
+        "section": "5.1 SCALING WITH OPERATOR SIZE",
+        "title": "5.4 扩展性实测详图：MatMul（BERT）与 Conv2D（ResNet）随 Batch 缩放",
+        "subtitle": "直观验证 ROLLER 构造方案在不同问题规模下的强线性可扩展性",
+        "img": "assets/paper_figs/fig12_13_scaling.png",
+        "img_caption": "论文 Figure 12 (BERT MatMul M=512~16K) 与 Figure 13 (ResNet Conv2D Batch=128~8192)",
+        "points": [
+            {
+                "subtitle": "Figure 12: BERT MatMul 紧咬 cuBLAS",
+                "body": "从 M=512 到 M=16K，ROLLER-top1/top10 与 cuBLAS 曲线几乎重合，完美线性扩展；TVM 在 M=1024 等位置剧烈抖动落败（慢达 36.1×）。"
+            },
+            {
+                "subtitle": "Figure 13: ResNet Conv2D 大 Batch 下的稳健优势",
+                "body": "在 Batch > 2048 以后，Ansor 因默认配置搜索空间过深完全找不到合法内核（柱条消失），TVM 呈亚线性退化；ROLLER 稳健反超两者 1.25×~1.9×。"
+            }
+        ]
+    },
+    {
+        "id": 40,
+        "type": "split_img",
+        "section": "5.1 TENSORCORE & SMALL/IRREGULAR OPS",
+        "title": "5.5 TensorCore 支持、小算子缩减与不规则形状优化（Fig 15–17）",
+        "subtitle": "客观直面 ROLLER 的强项与短板——实事求是的顶会实验典范",
+        "img": "assets/paper_figs/fig15_16_tc_small.png",
+        "img_caption": "论文 Figure 15 (TensorCore MatMul) 与 Figure 16 (小算子 rTile Shrinking 对比)",
+        "points": [
+            {
+                "subtitle": "TensorCore 评测（Fig 15）",
+                "body": "对齐 16×16×16 片元后，ROLLER 在 4 个大 MatMul 上可秒级跑通 TensorCore（与手工汇编优化的 cuBLAS 差距在 43% 以内）；而 TVM 即使把步数加到 10,000 步仍在 3/4 算子上失败（Ansor 不支持 TensorCore）。"
+            },
+            {
+                "subtitle": "小算子 rTile Shrinking（Fig 16）：客观承认短板",
+                "body": "缩小 rTile 匹配 SM 并行度（Roller-S vs Roller-O）平均提速 2.3×，并比 TVM 快 6.6×；但小算子仍比 Ansor 慢约 50%——作者坦诚承认：并行度不足的小算子适合进一步叠加小范围搜索微调。"
+            },
+            {
+                "subtitle": "不规则形状 Axis Fusion（Fig 17 实测结论）",
+                "body": "通过轴融合（Roller-F）平均提速 1.5×，再叠加容忍度 ε=0.4~1.0 的张量填充，逐步逼近甚至赶超 Ansor。"
+            }
+        ],
+        "callout": "科学严谨性：不掩盖在 TensorCore（距汇编库 43%）和小算子（慢于 Ansor 50%）上的差距，反而清晰界定了未来可与搜索结合的边界。"
+    },
+    {
+        "id": 41,
+        "type": "split_img",
+        "section": "5.1 MICRO-PERF MODEL VALIDATION",
+        "title": "5.6 微性能模型准确度验证：Figure 18 三层吞吐实测 vs 建模拟合",
+        "subtitle": "在对称/对齐条件下，解析公式如何精准复现硬件 DRAM、Shared Memory 与 Compute 曲线？",
+        "img": "assets/paper_figs/fig18_micro_perf.png",
+        "img_caption": "论文 Figure 18: 不同每块线程数 T (32~1024) 与块数 B (10~2560) 下建模与实测吞吐对比",
+        "points": [
+            {
+                "subtitle": "三层物理吞吐曲线高度吻合",
+                "body": "图中横轴扫描 T=32~1024、B=10~2560 全部配置：\n• 底部 Compute (GFLOPS)：模型圆圈与实测三角几乎完全重合；\n• 中部 SRAM (GB/s)：在 T≥128（≥4 warps）后实测与建模精确贴合在 ~12,000 GB/s 平台；\n• 顶部 DRAM (GB/s)：B 足够大占满 SM 后迅速逼近 ~820 GB/s 饱和平台。"
+            },
+            {
+                "subtitle": "微小的偏差区解释了“为何还需 Top-10”",
+                "body": "在 T=32, B 较小区间，模型高估了未饱和阶段的 DRAM/SRAM 吞吐（因小规模发射延迟受调度非线性影响）。好在 ROLLER 优化目标是拉向饱和区，且 Top-10 复测足以兜底。"
+            }
+        ],
+        "callout": "直接呼应 L07-01 P30–31：正如模拟器课程讲授的“只要观察的核心排序现象正确，轻量抽象模型完全可行且快几个数量级”。"
+    },
+    {
+        "id": 42,
+        "type": "full_img",
+        "section": "5.1 UTILIZATION & ABLATION (TABLE 2 & 3)",
+        "title": "5.7 硬件资源利用率（Table 2）与四大对齐消融实验（Table 3）",
+        "subtitle": "量化证明：绝大多数算子跑满硬件极限，且每一条对齐规则都贡献了实打实的加速",
+        "img": "assets/custom_figs/custom_ablation_util.png",
+        "img_caption": "依据论文 Table 2 与 Table 3 原文真实数字绘制：饱和层利用率分布与增量对齐消融加速",
+        "points": [
+            {
+                "subtitle": "Table 2: 66% 算子直达 90~100% 硬件物理极限",
+                "body": "在 119 个算子饱和层（计算屋顶或带宽平台）：78 个 (66%) 达 90–100%，22 个 (18%) 达 80–90%，合计 84% 算子资源利用率 > 80%。低于 80% 的仅 19 个，均为并行度不足的小算子。"
+            },
+            {
+                "subtitle": "Table 3: 四大对齐规则增量消融 (1.00× → 1.94×)",
+                "body": "从无对齐 Baseline 出发依次开启规则：+MemAlign (1.42×) → +EUAlign (1.88×) → +ShapeAlign (1.92×) → +BankAlign (1.94×)。其中内存事务与执行单元对齐贡献了最核心的 1.88× 跃升。"
+            }
+        ]
+    },
+    {
+        "id": 43,
+        "type": "full_img",
+        "section": "5.1 END-TO-END MODELS (TABLE 4)",
+        "title": "5.8 端到端模型评测：BERT-Large、ResNet、NASNet 与 LSTM（Table 4）",
+        "subtitle": "在 V100 上结合 Rammer 运行时，实现百倍编译加速下的全方位端到端部署",
+        "img": "assets/custom_figs/custom_e2e_table4.png",
+        "img_caption": "依据论文 Table 4 原文数字绘制：端到端编译耗时（小时 vs 秒）与 V100 推理延迟对比",
+        "points": [
+            {
+                "subtitle": "编译时间暴降与大型模型稳定性",
+                "body": "BERT-Large 上 XLA 爆显存 (OOM)、TRT 超 2GB protobuf 失败、Ansor 搜不出合法程序（改用 TVM 耗时 30.9h 且慢至 46,847ms）；NASNet 上 Ansor 搜 41.8h 仅完成 32%。而 Rammer+Roller 分别仅用 371s 和 668s 即编完。"
+            },
+            {
+                "subtitle": "端到端延迟全面领先",
+                "body": "BERT-Large 上 Rammer+Roller 达 4,850ms（快于 TF 5,186ms 与 Rammer+Ansor 5,466ms）；LSTM 上得益于 Rammer 算子间并发+ROLLER 极速内核，延迟骤降至 20ms（对比 TF 141ms 快 7×，比 TRT 31ms 与 Ansor 84ms 更优）。"
+            }
+        ]
+    },
+    {
+        "id": 44,
+        "type": "split_img",
+        "section": "5.2 CROSS-PLATFORM EVALUATION",
+        "title": "5.9 跨架构泛化实证：K80、AMD MI50 与 Graphcore IPU（Table 5/6 & Fig 19）",
+        "subtitle": "当生态成熟度越低时，基于第一性原理的构造编译优势越具显著的",
+        "img": "assets/paper_figs/fig19_ipu.png",
+        "img_caption": "论文 Figure 19: Graphcore IPU 上各 MatMul/Conv2D 内核延迟对比（对数坐标，越低越好）",
+        "points": [
+            {
+                "subtitle": "NVIDIA K80 (Table 5) 与 AMD MI50 (Table 6)",
+                "body": "• K80：在全量 119 算子上超越 CudaLib / TVM / Ansor 的比例高达 82.4% / 65.5% / 71.4%。top-1 平均编译仅 5.24ms，top-10 仅 12.3s；\n• AMD MI50：超越官方 RocLib 比例高达 73.1%（远高于 V100 的 59.7%，因 ROCm 库不如 CUDA 成熟），top-1 平均编译 0.24s，top-10 仅 7.69s。"
+            },
+            {
+                "subtitle": "Graphcore IPU（Fig 19）：全线优于官方库（最高 9.2×）",
+                "body": "在全新 MIMD 分布式芯片 IPU 上，ROLLER 生成的内核在全部算子上击败 Graphcore 官方 PopART 库（平均快 3.1×、最高达 9.2×），且比魔改版 Ansor 平均快 2.9%，而 Ansor 在 IPU 上因设备编译器极慢需要搜数小时。"
+            }
+        ],
+        "callout": "战略价值：如论文结论所言，ROLLER 为新兴 AI 芯片厂商提供了一条摆脱“十年人工调库诅咒”的高速生态通路。"
     },
 ]
 
