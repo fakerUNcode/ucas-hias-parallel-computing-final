@@ -417,6 +417,251 @@ SLIDES = [
             }
         ],
         "callout": "方法论闭环：rTile 负责‘单块合法’，下一节 Scale-up-then-Scale-out 负责‘全卡最优拼装’。"
+    },
+
+    # =========================================================================
+    # Module 3: 3.2 - 3.3 rProgram Construction & Micro-Perf Model (P22 - P30)
+    # =========================================================================
+    {
+        "id": 22,
+        "type": "divider",
+        "section": "MODULE 03 · SEC 3.2 & SEC 3.3",
+        "title": "3.2–3.3 rProgram 构造与微性能模型",
+        "subtitle": "Load-Compute-Store 层级流水线、Fig 8 递归构造伪代码逐行剖析、小算子缩减与 HAL 微模型"
+    },
+    {
+        "id": 23,
+        "type": "split_img",
+        "section": "3.2 RPROGRAM PIPELINE",
+        "title": "3.1 rProgram 计算模型：三层存储上的流水线编程抽象",
+        "subtitle": "精读 Figure 6 & Figure 7：如何用 Load / Compute / Store 描述 L2→L1→L0 完整数据流",
+        "img": "assets/paper_figs/fig6_7_rprogram_model.png",
+        "img_caption": "论文 Figure 6 & 7: 3 层存储架构上的 rProgram 伪代码及其 MatMul 数据流映射图示",
+        "points": [
+            {
+                "subtitle": "Figure 6：三层循环嵌套的规范数据模板",
+                "body": "外层遍历 L2_rtile 按 L1_rtile 切分的迭代器，调用 Load(L1_iter) 将块从 L2(DRAM) 搬入 L1(Shared Memory)；\n内层遍历 L1_rtile 按 L0_rtile 切分，调用 Load(L0_iter) 搬入 L0(Registers)，在 TEU 执行 Compute(L0_input_tiles)；\n最终调用 Store(L0_out_tile, L2_out_tile) 把累加好的结果直接从寄存器写回 L2。"
+            },
+            {
+                "subtitle": "Figure 7 实例：L1=[4,8,4], L0=[2,2,1] 数据流",
+                "body": "如图 7(b)-(c)：L2→L1 加载 A[4,4] 与 B[4,8]；L1→L0 每次加载 A[2,1] 与 B[1,2] 在寄存器完成 [2,2,1] 外积算子，算出 C[2,2] 直接回写 L2。"
+            }
+        ],
+        "callout": "对比个人代码：Fig 6 与我在 code/rtile_gemm.cu 中手写的三阶段循环（全局→SMEM→寄存器外积→全局写回）结构 100% 一一对应。"
+    },
+    {
+        "id": 24,
+        "type": "split_img",
+        "section": "3.2 SCALE-UP ALGORITHM",
+        "title": "3.2 核心算法精读：Scale-up 单核递归构造伪代码 (Figure 8)",
+        "subtitle": "逐行拆解 EnlargeTile 如何利用两条 Roofline 边界自顶向下填满各层存储",
+        "img": "assets/paper_figs/fig8_algorithm.png",
+        "img_caption": "论文 Figure 8: 单核（如单 SM）rProgram 递归构造伪代码（全篇最核心算法）",
+        "points": [
+            {
+                "subtitle": "构造起点与递归出口（Line 1–9）",
+                "body": "从最顶层（mem = L0 寄存器）以最小 rTile 出发，递归调用 EnlargeTile。当抵达最底层（L2 DRAM）时收集结果 P；当已搜集到 TopK（通常 5~20 个，默认 10 个）合法 rProgram 时即退出。"
+            },
+            {
+                "subtitle": "按复用评分排序候选（Line 10, 21–27）",
+                "body": "调用 GetNextRTileShapes 生成沿各维扩张的合法候选 T'，并按 DataReuseScore 降序排列，优先沿最省带宽的维度递归尝试。"
+            },
+            {
+                "subtitle": "两道极其关键的停止条件（Line 13 & Line 17）",
+                "body": "• 条件 A（Line 13, 容量墙）：MemFootprint(T') > mem.Capacity() → 装不下了。把当前最大合法 T 固定在该层，切入下一更低存储层 mem.Next()；\n• 条件 B（Line 17, 算力屋顶）：MemPerf(T') > MaxComputePerf(T'.expr) → 访存吞吐已经喂饱计算单元（触及 Roofline 拐点），再放大已经没意义，立刻固定 T' 切入下一层。"
+            }
+        ],
+        "callout": "精妙至极：Line 13 和 Line 17 恰好就是课件 L06-02 讲授的‘Capacity Wall（容量墙）’和‘Compute Roof（算力屋顶）’。"
+    },
+    {
+        "id": 25,
+        "type": "cards",
+        "section": "3.2 SCALE-OUT & SPECIAL CASES",
+        "title": "3.3 Scale-out 多核扩展、小算子缩减与不规则形状融合",
+        "subtitle": "如何把单 SM 饱和程序推广到全卡，并克服并行度不足与质数维度难题？",
+        "points": [
+            {
+                "subtitle": "Scale-out：同构复制与归约轴局部性（§3.2）",
+                "body": "由于深度学习计算模式与加速芯片执行单元（SM/CU）高度同构，ROLLER 按最底层 rTile 切分整个算子并均匀分发至所有执行单元。关键细节：ROLLER 优先把沿归约轴（reduction axis，如 GEMM 的 K 维）切分的任务分配在同一个执行单元上，以便在高层内存中共享归约中间结果，避免跨核通信开销。"
+            },
+            {
+                "subtitle": "小算子救星：rTile Shrinking（Fig 16 提速 2.3×）",
+                "body": "如果算子太小导致切出的 Block 数远少于 GPU 的 SM 数（例如 80 个 SM 只分到 4 个 Blocks），大量核心会闲置。ROLLER 主动沿着 DataReuseScore 最小的轴“缩小（Shrink）”rTile，用略微降低单块复用换取全卡 80 个 SM 并发。"
+            },
+            {
+                "subtitle": "不规则形状救星：Axis Fusion（Fig 17 提速 1.5×）",
+                "body": "遇到如 [17, 11, 3] 这样的小质数维度无法满足 32 事务对齐时，ROLLER 执行 Axis Fusion Pass：检查所有涉及张量中同时相邻存在的两个轴并安全融合为 [561]，然后按对齐粒度拆解，并可逐步放宽填充界 ε 直到构造出 K 个候选。"
+            }
+        ],
+        "callout": "算法鲁棒性：大算子 Scale-up 拉满复用；小算子 Shrinking 拉满核心数；质数维度 Axis Fusion 化零为整。"
+    },
+    {
+        "id": 26,
+        "type": "split_img",
+        "section": "3.3 HAL & MICRO-PERFORMANCE MODEL",
+        "title": "3.4 硬件抽象层 (HAL) 与微观性能预测模型",
+        "subtitle": "精读 Figure 9：用极其简洁的 C++ 接口统一屏蔽 NVIDIA/AMD/IPU 底层差异",
+        "img": "assets/paper_figs/fig9_hal.png",
+        "img_caption": "论文 Figure 9: ROLLER 硬件抽象层 (HAL) 与微性能模型核心接口定义",
+        "points": [
+            {
+                "subtitle": "HAL 两大核心抽象概念",
+                "body": "• TEU (rTile Execution Unit)：最小计算执行单元（在 CUDA GPU 上对应 1 个 32 线程 Warp；在 AMD MI50 上对应 1 个 64 线程 Wavefront），执行 Compute(expr, t, args)；\n• TEU Group：多个 TEU 协同组成一个工作组（对应一个 Thread Block / SM 内核组），通过 Load/Store 协同搬运数据。"
+            },
+            {
+                "subtitle": "微性能模型四大静态估算接口",
+                "body": "• MemFootprint(t) & MemTraffic(t)：纯静态代数公式直接推断片上占用与层间流量；\n• MaxComputePerf(expr)：每种算子类型在目标设备上仅做一次性离线微基准测出饱和峰值并缓存（与输入 shape 无关）；\n• MemPerf(t)：对齐后的数据块加载延迟 = 总流量 / 对应层实测带宽（共享层由各 TEU 均分，小尺寸同样一次性离线缓存）。"
+            }
+        ],
+        "callout": "对比 L07-01：彻底绕开对每个候选上卡实测或跑慢如蜗牛的周期级模拟器，在几微秒内算完 MemPerf 与 MaxComputePerf。"
+    },
+    {
+        "id": 27,
+        "type": "cards",
+        "section": "3.3 & 4 PROFILING DESIGN",
+        "title": "3.5 为什么构造出最优 rProgram 后，还要在 Top-K=10 内精选？",
+        "subtitle": "读懂论文极其务实的工程权衡——容忍黑盒设备编译器（nvcc）的隐式干扰",
+        "points": [
+            {
+                "subtitle": "论文的坦诚观察（§4 Performance profiling）",
+                "body": "原文：'In practice, the performance of a specific kernel code is also slightly affected by some device-compiler and hardware related hidden factors, which ROLLER can hardly control. These factors include instruction density, register allocation behaviors, device compiler optimizations, warp scheduling overhead, etc.'\n深度剖析：ROLLER 输出 CUDA C++ 源码后仍需交给闭源的 nvcc 编译成 SASS 机器码，nvcc 可能会私自多分配循环变量寄存器或重排指令。"
+            },
+            {
+                "subtitle": "两阶段 Profiler 的精妙折中",
+                "body": "1. Micro-performance Profiler：设备类型级一次性离线标定（换张卡只跑一次）；\n2. Kernel Profiler：只对微模型挑出的 Top-K（实验对比了 10/20/50，发现 Top-10 即可召回几乎全部最优解）并行编译上卡测一下，平均仅需 13.3 秒就能彻底兜底消除 nvcc 黑盒波动。"
+            }
+        ],
+        "callout": "科研清醒度：既大胆用解析模型砍掉 99.99% 无效空间，又留出 Top-10 小窗口包容现实编译器的不可控噪声。"
+    },
+    {
+        "id": 28,
+        "type": "cards",
+        "section": "3.2–3.3 EXAMPLE WALKTHROUGH",
+        "title": "3.6 流程串联：一个 MatMul 在 V100 上经历的完整构造之旅",
+        "subtitle": "把前两节所有概念串成端到端单步轨迹",
+        "points": [
+            {
+                "subtitle": "Step 1: 表达式解析与 HAL 读取",
+                "body": "输入 C = A[M,K] × B[K,N]；HAL 返回 V100 规格：80 SMs, 48KB SMEM, 32B 事务 (8 float), 32×4B Banks, 经验寄存器上限 96/thread。"
+            },
+            {
+                "subtitle": "Step 2: L0 → L1 递归构造 (Scale-up)",
+                "body": "L0 从小寄存器分块起跳，优先扩大输出维度提升复用直到逼近 96 寄存器预算（如 Tm=8, Tn=8）；随后切入 L1 Shared Memory，根据 Data Reuse Score 扩张 BM/BN/BK，同时用精确 Bank Padding 公式计算 storage_padding，直到触及 48KB 容量墙或 MemPerf > MaxComputePerf 屋顶。"
+            },
+            {
+                "subtitle": "Step 3: Scale-out 与 Top-10 发射",
+                "body": "检查 Grid 总 Block 数相对 80 SMs 的并行度（若不足则 Shrink），输出 Top-10 rPrograms（Top-1 仅耗时 0.43s；Top-10 精选耗时约 13s）。"
+            }
+        ],
+        "callout": "直观复现：我们已在 code/micro_perf_model.py 中 100% 复现了这三步算法，对 Table 1 M0/M1/M2 均可秒级输出 Top-5。"
+    },
+    {
+        "id": 29,
+        "type": "cards",
+        "section": "4 CODEGEN & PADDING",
+        "title": "3.7 代码生成与两类 Padding 的分层处理（§4 Implementation）",
+        "subtitle": "如何把抽象的 rProgram 无缝落地为 TVM 调度原语与 CUDA 代码？",
+        "points": [
+            {
+                "subtitle": "基于 TVM Schedule Primitives 的 8K 行实现",
+                "body": "整个 ROLLER 核心逻辑（表达式优化、构造算法、微模型、HAL）仅约 8,000 行代码。接入 ONNX / TensorFlow 计算图，先经 Rammer 做图级联合调度，再对每个（融合后）算子用 TVM 原语生成源码：\n• 数据搬运：cache_read / cache_write 对应 Load/Store；\n• 空间切分：split / fuse 映射 rTile 形状；\n• 硬件指令：TVM intrinsic API 映射 TensorCore WMMA。"
+            },
+            {
+                "subtitle": "Tensor Padding 与 Storage Padding 的工程分离",
+                "body": "1. Tensor Padding（形状对齐）：底层的 DRAM 张量通常由 PyTorch/TF 预先分配，ROLLER 不去改动输入显存，而是只在上层内存（Shared Memory）搬运时补默认值（如 MatMul 补 0）；\n2. Storage Padding（Bank 对齐）：直接调用 TVM 内置的 storage_align 原语按 §3.1 公式自动插入物理步长偏移。"
+            }
+        ],
+        "callout": "工程简洁度：没有重造轮子，而是站立在 TVM（底层调度原语）与 Rammer（图级并发运行时）肩膀上精巧叠加。"
+    },
+    {
+        "id": 30,
+        "type": "cards",
+        "section": "3 SUMMARY",
+        "title": "3.8 第三章小结：构造式编译的技术闭环",
+        "subtitle": "从数学规则到代码模板的四环相扣",
+        "points": [
+            {
+                "subtitle": "1. 几何对齐约束（rTile）",
+                "body": "锁定 Warp/TensorCore、32B/64B 事务、Bank 互质填充和带界 ε，奠定高质量底线。"
+            },
+            {
+                "subtitle": "2. 贪心递归生长（Scale-up）",
+                "body": "Data Reuse Score 引导沿最高性价比方向扩大，Capacity 与 Roofline 自动截断。"
+            },
+            {
+                "subtitle": "3. 全卡并发适应（Scale-out & Shrink）",
+                "body": "同构复制并保留归约轴局部性；算子过小时自动收缩以填满 SM。"
+            },
+            {
+                "subtitle": "4. 双层 Profiler 兜底",
+                "body": "微模型秒级筛出 Top-10，并行精选消除设备编译器黑盒抖动。"
+            }
+        ],
+        "callout": "下一章聚焦：看这套简洁架构如何仅凭更换硬件配置参数，同时驾驭四款截然不同的异构硬件。"
+    },
+
+    # =========================================================================
+    # Module 4: 4 Implementation & 跨平台 HAL 规格对比 (P31 - P34)
+    # =========================================================================
+    {
+        "id": 31,
+        "type": "divider",
+        "section": "MODULE 04 · SEC 4",
+        "title": "4 Implementation & Cross-Hardware HAL",
+        "subtitle": "NVIDIA V100 / K80、AMD ROCm MI50 与 Graphcore IPU 的硬件抽象层参数落地细节"
+    },
+    {
+        "id": 32,
+        "type": "table",
+        "section": "4 CROSS-HARDWARE HAL",
+        "title": "4.1 四款评测硬件的 HAL 核心配置对比表（依据论文 §4 参数）",
+        "subtitle": "只需更换这些物理参数表，ROLLER 即可跨 GPU 与 MIMD 芯片自动构建高性能内核",
+        "headers": ["硬件参数 / HAL 配置", "NVIDIA V100 (Volta)", "NVIDIA K80 (Kepler)", "AMD MI50 (Vega ROCm)", "Graphcore IPU (GC200)"],
+        "rows": [
+            ["计算架构与执行单元", "80 SMs, Warp=32, 4 sched/SM", "13 SMs, Warp=32, 4 sched/SM", "Vega CUs, Wavefront=64", "1216 核 MIMD 分布式"],
+            ["HAL 抽象三层存储", "L2(Global/L2) · L1(SMEM) · L0(Reg)", "L2(Global/L2) · L1(SMEM) · L0(Reg)", "Global · Scratchpad(LDS) · Reg", "L2(跨核内存) · L1(本地256KB) · L0"],
+            ["全局内存事务长度", "32 Bytes (8 float)", "32 Bytes (8 float)", "64 Bytes (16 float)", "分布式片上互连通信"],
+            ["Bank 数量与宽度", "32 Banks × 4 Bytes", "32 Banks × 8 Bytes (!)", "32 Banks × 4 Bytes", "片上本地内存 SRAM"],
+            ["L1 片上共享内存上限", "48 KB / SM", "48 KB / SM", "64 KB / CU (LDS)", "256 KB 本地内存 / Core"],
+            ["单线程寄存器经验上限", "96 / thread (硬件 255)", "96 / thread (硬件 255)", "70 / thread", "10 / tile (保守安全值)"]
+        ],
+        "callout": "关键细节：注意 K80 的 Bank 宽度是 8 Bytes（非 V100 的 4B），且由于 nvcc 隐式占寄存器，V100 经验上限被保守设到 96。"
+    },
+    {
+        "id": 33,
+        "type": "cards",
+        "section": "4 GPU & IPU ADAPTATION",
+        "title": "4.2 跨架构实战心得：V100/K80、AMD MI50 与 IPU 的细节差异",
+        "subtitle": "为什么有些看似常识的假设（如全局显存与 L1 Cache），在跨硬件时必须谨慎处理？",
+        "points": [
+            {
+                "subtitle": "NVIDIA GPU：忽略 L1 Cache，严控 nvcc 寄存器溢出",
+                "body": "论文在 HAL 中把 GPU 抽象为 L2(DRAM+L2) / L1(Shared Mem) / L0(Reg) 三层，特意忽略了 L1 Cache（因它与 Shared Memory 共享硬件空间且不可由程序显式控制）。\n更关键的是：虽然 V100 硬件有 255 个寄存器/线程，但 nvcc 会私自给循环变量等分配寄存器导致隐式 Spill，因此作者经验性地将寄存器预算压低到仅 96（MI50 设为 70）。"
+            },
+            {
+                "subtitle": "Graphcore IPU：无统一全局显存的完全异构验证",
+                "body": "IPU 拥有 1216 个独立 MIMD 核，每核仅有 256KB 本地片上内存、完全没有统一全局显存。当输入超出单核 256KB 时，数据初始分散驻留在各核本地内存中。ROLLER 将 L2 抽象为“全核远程本地内存之和”，L1 为单核 256KB，L0 设保守 10 个寄存器，无缝完成了从 SIMD GPU 到分布式 MIMD 芯片的跨代适配。"
+            }
+        ],
+        "callout": "深刻教训：在 GPU 优化中盲目把寄存器预算设成硬件满额 255 一定会踩中 nvcc 隐式溢出陷阱——这正是我未来做进阶优化的避坑指南。"
+    },
+    {
+        "id": 34,
+        "type": "cards",
+        "section": "4 CODEGEN & INTEGRATION",
+        "title": "4.3 端到端系统集成：ROLLER × Rammer 协同调度机制",
+        "subtitle": "单算子极速生成只是第一步，整网编译还需图级（Graph-level）调度配合",
+        "points": [
+            {
+                "subtitle": "为什么需要结合 Rammer (OSDI '20)？",
+                "body": "在整网推理或训练时（如 NASNet、BERT），往往存在大量相互独立的小分支算子。单个小算子哪怕通过 Shrinking 也可能占不满整卡。ROLLER 先利用 Rammer 进行图级跨算子并发调度（rTask co-scheduling），把各个算子切分后的 rProgram 无缝注入 Rammer 运行时，实现算子内与算子间双层并行。"
+            },
+            {
+                "subtitle": "布局敏感度实例（§5.1 BERT-Large 发现）",
+                "body": "论文在端到端对比中特别指出一个工程细节：TVM 单独运行 BERT-Large 比 Rammer+TVM 慢约 2.6×，原因是两者 Dense 算子默认布局不同（NT vs NN）。这再次提醒我们在实际框架接入时，张量布局与 stride 契约极其关键。"
+            }
+        ],
+        "callout": "全栈视野：单核靠 Scale-up，单算子靠 Scale-out，多分支整网靠 Rammer 算子间共调度。"
     },
 ]
 
