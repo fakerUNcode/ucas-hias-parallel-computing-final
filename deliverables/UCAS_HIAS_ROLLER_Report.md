@@ -1,18 +1,19 @@
-# ROLLER：面向深度学习的硬件对齐构造式张量编译精读与性能建模研究
+# ROLLER：面向深度学习的硬件对齐构造式张量编译精读与性能建模
 
-**中国科学院计算技术研究所 · 《并行计算》（L01–L07）课程期末大作业技术报告**
+**中国科学院大学杭州高等研究院（UCAS HIAS）· 《并行计算》（L01–L07）期末大作业报告**
 
 - **精读论文**：*ROLLER: Fast and Efficient Tensor Compilation for Deep Learning*（USENIX OSDI '22, pp. 233–248, CCF-A 类顶会）
 - **论文作者**：Hongyu Zhu, Ruofan Wu, Yijia Diao, Shanbin Ke, Haoyu Li, Chen Zhang, Jilong Xue, Lingxiao Ma, Yuqing Xia, Wei Cui, Fan Yang, Mao Yang, Lidong Zhou, Asaf Cidon, Gennady Pekhimenko
-- **个人基础关联**：`https://github.com/fakerUNcode/mlsys-learning-lab`（CUDA 算子实战至 GEMM（General Matrix Multiplication，通用矩阵乘法） 章节）与本地 `AI Infra` 知识库
+- **开源仓库与复现代码**：https://github.com/fakerUNcode/ucas-hias-parallel-computing-final
+- **个人基础关联**：`https://github.com/fakerUNcode/mlsys-learning-lab`（CUDA 算子实战至 GEMM（General Matrix Multiplication，通用矩阵乘法）章节）与本地 `AI Infra` 知识库
 
 ---
 
 ## 摘要
 
-现代DNN（Deep Neural Network，深度神经网络）超过 90% 的计算与访存开销集中于GEMM（General Matrix Multiplication，通用矩阵乘法）与二维卷积等张量算子。以 TVM、AutoTVM 与 Ansor 为代表的主流张量编译器虽然摆脱了对人工汇编库的依赖，却普遍将代码生成建模为多层嵌套循环的组合搜索问题，在百万级空间中依赖机器学习探索并反复上卡实测，导致单算子平均编译长达 0.65 至 0.66 小时，整网编译动辄数日。发表于 USENIX OSDI 2022 的 **ROLLER** 提出了颠覆性的“构造式编译范式”：将张量算子重构为多级存储上的 `Load-Compute-Store` 数据处理流水线，以硬件对齐的 `rTile` 抽象把执行单元、内存事务、无冲突存储体（Bank）填充与带界形状对齐固化为刚性几何约束，并借助 Scale-up-then-Scale-out 递归算法与基于HAL（Hardware Abstraction Layer，硬件抽象层）的微性能模型，在无需遍历真机测时的情况下实现秒级高质量代码生成。
+现代 DNN（Deep Neural Network，深度神经网络）超过 90% 的计算与访存开销集中于 GEMM（General Matrix Multiplication，通用矩阵乘法）与二维卷积等张量算子。以 TVM、AutoTVM 与 Ansor 为代表的主流张量编译器虽然摆脱了对人工汇编库的依赖，却普遍将代码生成建模为多层嵌套循环的组合搜索问题，在百万级空间中依赖机器学习探索并反复上卡实测，导致单算子平均编译长达 0.65 至 0.66 小时，整网编译动辄数日。发表于 USENIX OSDI 2022 的 **ROLLER** 提出了一种基于构造的编译范式：将张量算子重构为多级存储上的 `Load-Compute-Store` 数据处理流水线，以硬件对齐的 `rTile` 抽象把执行单元、内存事务、无冲突存储体（Bank）填充与带界形状对齐固化为刚性几何约束，并借助 Scale-up-then-Scale-out 递归算法与基于 HAL（Hardware Abstraction Layer，硬件抽象层）的微性能模型，在无需遍历真机测时的情况下实现秒级高质量代码生成。
 
-实验表明，在 NVIDIA V100（4 个主流模型、6 类共 119 个算子）上，ROLLER-top1 平均编译仅需 0.43 秒（较 Ansor/TVM 提速超 3 个数量级），81.5% 的算子性能与厂商库差距在 10% 以内，59.7% 甚至反超；在生态尚未成熟的 AMD MI50 与 Graphcore IPU 上更分别实现 73.1% 超越官方库与平均 3.1 倍（最高 9.2 倍）的突破。本报告紧密衔接个人在 `mlsys-learning-lab` 中手写三代 CUDA 矩阵乘的工程基础，并系统映射中国科学院计算技术研究所《并行计算》L01–L07 全部七讲核心理论（重点深化层次化 Roofline 模型、可扩展性三大定律、批量同步并行超步模型与分析模型误差权衡），同时给出课件 L05-02 第 87 页思考题的严密解答与算法复现验证。
+实验表明，在 NVIDIA V100（4 个主流模型、6 类共 119 个算子）上，ROLLER-top1 平均编译仅需 0.43 秒（较 Ansor/TVM 提速超 3 个数量级），81.5% 的算子性能与厂商库差距在 10% 以内，59.7% 表现更优；在生态尚未成熟的 AMD MI50 与 Graphcore IPU 上更分别实现 73.1% 超越官方库与平均 3.1 倍（最高 9.2 倍）的加速。本报告结合个人在 `mlsys-learning-lab` 中手写三代 CUDA 矩阵乘的工程基础，系统映射《并行计算》课程 L01–L07 全部七讲核心理论（重点深化层次化 Roofline 模型、可扩展性三大定律、批量同步并行超步模型与分析模型误差权衡），并给出课件 L05-02 第 87 页思考题的定量剖析与本地算法复现验证。
 
 **关键词**：并行计算；张量编译器；硬件对齐平铺；层次化 Roofline 模型；GPU 体系结构；ROLLER
 
@@ -219,7 +220,7 @@ $$
 
 对照《L01 第 6 页大作业评分要求》（至少两处细节与课程知识点关联），本报告系统构建了贯通 **L01 至 L07 全部七讲**的深度关联映射：
 
-### 6.1 关联一（核心王牌）：L06-02 层次化 Roofline 模型与 Scale-up 截断准则
+### 6.1 关联一：L06-02 层次化 Roofline 模型与 Scale-up 截断准则
 
 ![图 16：自绘 NVIDIA V100 层次化 Roofline 模型与 通用矩阵乘法 / ROLLER rTile 演进轨迹图（呼应 L06-02）](../assets/custom_figs/custom_hierarchical_roofline.png)
 
@@ -258,7 +259,7 @@ $$
 
 - **关联六（L01 `FAST != EFFICIENT` 与 L07-02 OpenMP 对比）**：L01 P108 强调跑得快不等于高效利用硬件，ROLLER 通过 Table 2 直接核验理论硬件利用率；对比 L07-02 CPU OpenMP 依赖硬件缓存一致性（易遇伪共享 False Sharing 与非统一内存访问 NUMA（Non-Uniform Memory Access，非统一内存访问）衰减），GPU 采用显式可控的SMEM（Shared Memory，片上共享内存）省去了一致性协议面积，但也正因 HAL（Hardware Abstraction Layer，硬件抽象层） 未建模NUMA（Non-Uniform Memory Access，非统一内存访问）而构成了 §6 的局限边界。
 
-### 6.3 命题 7.1：正面严密解答课件 L05-02 第 87 页矩阵乘法思考题
+### 6.3 命题 7.1：课件 L05-02 第 87 页矩阵乘法思考题定量剖析
 
 > **命题 7.1（L05-02 Page 87 思考题剖析）**：针对课件 L05-02 第 79–86 页给出的朴素矩阵乘法核函数与启动配置 `dim3 threads(width, width); dim3 blocks(1, 1);`，回答“主要性能问题是什么？主要限制是什么？如何根治？”
 
@@ -284,9 +285,9 @@ $$
 | 基准测试 $(1024, 1024, 1024)$ | 433 | $(32\times 256\times 32)$ / $(8\times 8)$ / 128 | padA=1, padB=8 (37.1 KB) | 14.22~21.3 (Compute) | 1.60 Waves (Top-2 即达 AI（Arithmetic Intensity，运算强度）=21.3) |
 | 小矩阵测试 $(256, 256, 256)$ | 433 | $(32\times 32\times 32)$ / $(4\times 4)$ / 64 | padA=1, padB=4 (8.6 KB) | 8.00 (DRAM-Bound) | **自动触发 Shrinking** 切出 64 块 |
 
-### 7.2 源码导航索引（逐行实现与硬件诊断已下沉至编程文件）
+### 7.2 源码与在线仓库导航索引
 
-为保持本报告专注于“科学原理、抽象算法思想与因果实证”，具体 CUDA 索引实现、微模型数据结构与基准测试逻辑均已模块化沉淀于对应源码中，可按需查阅：
+为保持本报告专注于科学原理、抽象算法思想与实验归因，全部可复现代码、LaTeX 源码、36 页汇报幻灯片及 6 篇分层学习文档均已整理并发布于项目 GitHub 仓库（https://github.com/fakerUNcode/ucas-hias-parallel-computing-final），按职责索引如下：
 
 | 核心算法与实验环节 | 对应源码文件 | 模块重点导读 |
 | :--- | :--- | :--- |
