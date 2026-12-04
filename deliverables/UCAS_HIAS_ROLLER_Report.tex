@@ -1,0 +1,128 @@
+\documentclass[11pt,a4paper]{ctexart}
+\usepackage[top=24mm,bottom=24mm,left=22mm,right=22mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{graphicx,float}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!50!black]{hyperref}
+
+% 正版霞鹜文楷中文字体配置 (XeLaTeX)
+\IfFontExistsTF{LXGW WenKai Screen}{
+  \setCJKmainfont{LXGW WenKai Screen}[AutoFakeBold=2.2,ItalicFont=LXGW WenKai Screen]
+}{
+  \IfFontExistsTF{LXGW WenKai}{
+    \setCJKmainfont{LXGW WenKai}[AutoFakeBold=2.2]
+  }{}
+}
+\setmainfont{Latin Modern Roman}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{black!65} UCAS HIAS $\cdot$ 《并行计算》期末大作业}
+\fancyhead[R]{\small\color{black!65} ROLLER (OSDI '22) 论文精读与性能建模}
+\fancyfoot[C]{\small ---~\thepage~---}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{academicbox}[1]{
+  colback=gray!4, colframe=blue!35!black, boxrule=0pt, leftrule=2.2pt,
+  arc=1pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={\textbf{#1}}, coltitle=blue!35!black, colbacktitle=gray!4,
+  attach title to upper={\quad}
+}
+
+\title{\Large\textbf{ROLLER：面向深度学习的硬件对齐构造式张量编译精读与性能建模}}
+\author{中国科学院大学杭州高等研究院（UCAS HIAS）$\cdot$ 《并行计算》（L01--L07）\\[4pt]
+\small 精读论文：\textit{ROLLER: Fast and Efficient Tensor Compilation for Deep Learning} (USENIX OSDI '22)\\[2pt]
+\small 项目与代码仓库：\url{https://github.com/fakerUNcode/ucas-hias-parallel-computing-final}}
+\date{2026 年秋季学期}
+
+\begin{document}
+\maketitle
+\thispagestyle{plain}
+
+\begin{abstract}
+\noindent 现代深度神经网络（DNN）超过 90\% 的计算与访存开销集中于通用矩阵乘法（GEMM）与卷积等张量算子。传统张量编译器（TVM、AutoTVM、Ansor）将代码生成视作多层嵌套循环的组合优化问题，在百万级空间中反复上卡实测，单算子平均耗时 0.65--0.66 小时，整网编译动辄数日。USENIX OSDI 2022 顶会论文 \textbf{ROLLER} 提出“硬件对齐构造式编译范式”：以 \texttt{Load-Compute-Store} 流水线与 \texttt{rTile} 抽象固化执行单元、内存事务、无 Bank 冲突填充及带界形状对齐约束，结合 Scale-up-then-Scale-out 递归构造与轻量级微性能模型，在 NVIDIA V100 上将 top-1 编译均耗压缩至 \textbf{0.43 秒}（提速超 3 个数量级），在 81.5\% 的算子上与 CudaLib 差距 $\le 10\%$，在 Graphcore IPU 上全线超越官方 PopART 库（平均 $3.1\times$、最高 $9.2\times$）。本报告结合个人 \texttt{mlsys-learning-lab} CUDA 矩阵乘实战基础，系统映射课程 L01--L07 全部七讲核心知识，并给出 L05-02 第 87 页思考题严密解答与本地算法复现。
+
+\medskip\noindent\textbf{关键词}：并行计算；张量编译器；硬件对齐平铺；层次化 Roofline 模型；GPU 体系结构；ROLLER
+\end{abstract}
+
+\section{引言与研究动机}
+手工算子库（cuBLAS/cuDNN）难以跟上新算子与异构加速器演进；现有搜索式编译器（Ansor）在 V100 上单算子平均编译 0.65 小时、ResNet 单卷积达 2.17 小时、NASNet 调优 41.8 小时仅完成 32\%。ROLLER 指出其症结在于把具有确定物理规格的加速器当成“黑盒”盲搜。
+
+以行主序矩阵乘 $C_{m,n}=A_{m,k}\times B_{k,n}$（事务长度 4）为例：未对齐 $1\times 1$ 切片引发 $3mnk$ 无效空读与 $5mnk$ 总读取；事务对齐 $1\times 4$ 降至 $1.25mnk$；双向复用 $4\times 4$ 骤降至 $0.5mnk$（10 倍缩减）。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{../assets/paper_figs/fig1_access_pattern.png}
+  \caption{论文 Figure 1：不同 Tile 形状下的矩阵乘法访存流量定量对比（$5mnk \to 1.25mnk \to 0.5mnk$）。}
+\end{figure}
+
+\section{核心抽象 \texttt{rTile} 与四大物理对齐原则}
+\texttt{rTile} 将逻辑形状 \texttt{shape} 与物理步长填充 \texttt{storage\_padding} 统一封装，并强制满足四条规则：（1）对齐 Warp（32 线程）与 TensorCore（$16\times 16\times 16$）；（2）前导维对齐内存事务长度（V100/K80 为 32B，MI50 为 64B）；（3）Bank 无冲突精确填充公式：
+\begin{equation}
+  \mathrm{pad} = \left( B L - (N \bmod B L) + L \left\lceil \frac{n}{L} \right\rceil \right) \bmod (B L)
+\end{equation}
+（4）不规则维度的带界形状填充：
+\begin{equation}
+  \frac{S_i - (N_i \bmod S_i)}{N_i} \le \varepsilon
+\end{equation}
+在逐轴扩张时，以边际复用效率（Data Reuse Score）衡量单位片上存储换取的流量节省：
+\begin{equation}
+  S_i = \frac{Q(T) - Q(T'_i)}{F(T'_i) - F(T)}
+\end{equation}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{../assets/paper_figs/fig5_alignment.png}
+  \caption{论文 Figure 5：内存事务对齐加载与 Bank Conflict-Free 精确填充示意。}
+\end{figure}
+
+\section{Scale-up-then-Scale-out 递归构造与 HAL 微模型}
+\begin{academicbox}{定理 3.1（Scale-up 双物理截断准则，Figure 8）}
+递归构造 \texttt{EnlargeTile} 从 $L_0$（寄存器）向 $L_2$（DRAM）逐层按最大 $S_i$ 放大 \texttt{rTile}；一旦触发容量墙 $\mathrm{MemFootprint}(T') > \mathrm{mem.Capacity()}$ 或算力屋顶 $\mathrm{MemPerf}(T') > \mathrm{MaxComputePerf}(T'.\mathrm{expr})$，即固定当前层并切入下一存储层，收集 Top-$K$（默认 10）个候选由 Kernel Profiler 并行精选，以容忍 \texttt{nvcc} 隐式寄存器分配（V100/K80 经验上限 96、MI50 为 70、IPU 为 10）。
+\end{academicbox}
+
+\begin{table}[H]
+  \centering
+  \caption{四款评测加速器在 ROLLER HAL 中的物理配置参数（原文 \S4）}
+  \small
+  \begin{tabular}{lllll}
+    \toprule
+    HAL 参数项 & NVIDIA V100 & NVIDIA K80 & AMD MI50 & Graphcore IPU \\
+    \midrule
+    核心与 TEU & 80 SMs, Warp=32 & 13 SMs, Warp=32 & Vega CUs, WF=64 & 1216 核 MIMD \\
+    事务长度 & 32 B (8 float) & 32 B (8 float) & 64 B (16 float) & 分布式片上互连 \\
+    Bank 规格 & 32 $\times$ 4 B & 32 $\times$ \textbf{8 B} & 32 $\times$ 4 B & 本地 256 KB SRAM \\
+    经验寄存器上限 & 96 / thread & 96 / thread & 70 / thread & 10 / tile \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{实验评测摘要（V100 / K80 / MI50 / IPU）}
+在 4 模型（BERT-Large、ResNet、NASNet、LSTM）共 119 算子上：V100 编译耗时由 TVM 0.65h / Ansor 0.66h 降至 ROLLER-top1 均 \textbf{0.43s}（top-10 均 13.3s）；81.5\% 算子与 CudaLib 差距 $\le 10\%$，59.7\% 更快；大算子（$>5\text{ ms}$）超 TVM $1.85\times$、超 Ansor $1.27\times$；Table 2 显示 66\% 算子达 90--100\% 理论硬件极限；Table 3 增量消融由 $1.0\times \to 1.42\times \to 1.88\times \to 1.92\times \to 1.94\times$；Table 4 端到端编译仅 298--668s（LSTM 延迟降至 20ms）；IPU 全线超越 PopART（均 $3.1\times$、最高 $9.2\times$）。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{../assets/custom_figs/custom_e2e_table4.png}
+  \caption{依据论文 Table 4 原文数据绘制的端到端编译时间（对数轴）与推理延迟对比。}
+\end{figure}
+
+\section{与《并行计算》L01--L07 课程知识的七大深度关联}
+\begin{enumerate}
+  \item \textbf{L06-02 层次化 Roofline 模型}：硬件平衡拐点 $\mathrm{AI}^* = P_{\mathrm{peak}}/B_{\mathrm{peak}}$（V100 为 $17.4\text{ FLOP/B}$）与缓存容量未命中精确映射 Figure 8 的算力屋顶与容量墙截断；分块强度 $\mathrm{AI}_{\mathrm{tile}} = \frac{BM\cdot BN}{2(BM+BN)}$ 使 $128\times 128$ 跃升至 $32.0\text{ FLOP/B}$。
+  \item \textbf{L05-01/02 CUDA 存储层级与 Bank 冲突}：事务对齐与式（1）填充根治非合并与 32-Bank 串行化；彻底解答 L05-02 P87 思考题（Naive $\mathrm{AI}=0.25$ 带宽卡死、\texttt{width>32} 超 1024 线程崩溃、单 Block 仅用 $<1.25\%$ SM）。
+  \item \textbf{L06-01 三大定律与 BSP 超步模型}：Batch 线性扩展呼应弱扩展性，GPU 内核 \texttt{Load $\to$ \_\_syncthreads() $\to$ Compute} 与 BSP 超步 $T = w + g\cdot h + l$ 同构。
+  \item \textbf{L07-01 分析模型 vs 模拟器权衡}：呼应 L07-01 P31“抽象模型只需保排序趋势正确”，微模型毫秒级筛出 Top-10 兼顾精度与速度。
+  \item \textbf{L03/L04 划分、局部性与负载均衡}：Blocked + Interleaved 协同、归约轴同核复用及小算子 \texttt{rTile Shrinking}（$2.3\times$ 提速）。
+  \item \textbf{L01 与 L07-02 OpenMP 对比}：以 Table 2 践行 \texttt{FAST != EFFICIENT}，并对比 CPU 硬件一致性（False Sharing/NUMA）与 GPU 显式 SMEM 哲学差异。
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\textwidth]{../assets/custom_figs/custom_hierarchical_roofline.png}
+  \caption{NVIDIA V100 层次化 Roofline 模型与 GEMM / ROLLER rTile 演进路径（呼应 L06-02）。}
+\end{figure}
+
+\end{document}
