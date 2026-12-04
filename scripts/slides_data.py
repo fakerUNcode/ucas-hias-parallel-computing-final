@@ -686,6 +686,550 @@ SLIDES = [
         ],
         "callout": "抽象检验：能以同一套 3 层 HAL 驾驭集中式 GPU 与分布式 MIMD IPU，充分证明了抽象设计的普适性。"
     },
+
+    # =========================================================================
+    # Module 5: §5 Evaluation (P35 - P47) — Balanced Text + Interleaved Split Figs!
+    # =========================================================================
+    {
+        "id": 35,
+        "type": "divider",
+        "section": "MODULE 05 · SEC 5 EVALUATION",
+        "title": "5 全面实验评测与消融分析",
+        "subtitle": "遵循顶会评测“总括结论 → 单算子 → 编译耗时 → 扩展性 → 特例优化 → 微模型精度 → 消融与端到端 → 跨卡泛化”逐节精读"
+    },
+    {
+        "id": 36,
+        "type": "table",
+        "section": "5 EVALUATION · SETUP & TABLE 1",
+        "title": "5.1 评测四条总括结论、基线配置与代表性算子集（Table 1）",
+        "subtitle": "§5 首段先抛 4 条核心发现（仿顶会八股先给结论），再交代 4 类硬件、8 类基线与 119 个测试算子",
+        "excerpt_tag": "ORIGINAL TEXT · §5 FINDINGS & BENCHMARKS p.242–243",
+        "excerpt": "1) ROLLER achieves three orders of magnitude speedup on compilation time... 2) ROLLER matches the state-of-the-art performance and even outperforms others for more than 50% of operators. 3) For smaller sizes and irregular shapes, ROLLER's results are sub-optimal (<1ms). 4) Extensive evaluation on 6 classes, 119 operators across 4 accelerators.",
+        "headers": ["算子类别（共 119 例）", "代表性配置（摘自原文 Table 1）", "典型计算/访存特征", "在评测中的关键角色"],
+        "rows": [
+            ["MatMul (7 例)", "M0: 65536×2×1024; M1: 128×4032×1000; M2: 65536×1024×4096", "大规整/极窄 K / 非整除 N", "验证对齐、TensorCore 与本地复现"],
+            ["Conv2D (44 例)", "C0/C1/C2: (128,128/256,28/58/30,3×3,S=1/2)", "高维复用 + Winograd 竞争", "检验算子性能上限与卷积边界"],
+            ["DepthwiseConv (23 例)", "D0/D1/D2: (128,84/42,83/21,5×5/1×1)", "低算术强度、访存敏感", "检验带宽利用与不规则维度"],
+            ["Element / Pool / Reduce (45 例)", "E0–E2 (ReLU), P0–P2 (AvgPool), R0–R2 (ReduceMean)", "访存密集、归约与质数维", "检验逐元素直通、归约局部性与轴融合"]
+        ],
+        "callout": "对比基线全面：覆盖 TVM (AutoTVM 1000步)、Ansor (1000步)、cuBLAS/cuDNN/rocBLAS/PopART、TF、TF-XLA 与 TensorRT。"
+    },
+    {
+        "id": 37,
+        "type": "split_img",
+        "section": "5.1 V100 OPERATOR PERFORMANCE",
+        "title": "5.2 V100 119 个算子性能全景对比（Figure 10）",
+        "subtitle": "§5.1 Operator performance：大算子（>5ms）全线领跑，81.5% 算子逼近或超越 CudaLib",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FIGURE 10 p.243–244",
+        "excerpt": "Compared to CUDA libraries (CudaLib), ROLLER could get comparable performance (within 10%) for 81.5% of the total operators, and can be even faster for 59.7% of them... For operators larger than 5ms (up to 343ms), ROLLER achieves 1.85× and 1.27× speedup over TVM and Ansor on average.",
+        "img": "assets/paper_figs/fig10_v100_ops.png",
+        "img_caption": "论文 Figure 10：V100 上全部 119 个算子的平均执行时间对比（顶图 >5ms 大算子对数轴）",
+        "points": [
+            {
+                "subtitle": "整体胜率：持平乃至超越手工库与 ML 搜索器",
+                "body": "对比 TVM 与 Ansor，分别在 72.3% 与 80.7% 算子上持平或更优，并在 54.6% 与 65.5% 算子上更快；大算子耗时占比最高，ROLLER 优势恰恰最突出。"
+            },
+            {
+                "subtitle": "Top-1 vs Top-10 协同效果",
+                "body": "图中可见 Roller-Top10 仅微幅复测 10 个候选，即稳定抹平 nvcc 编译抖动带来的毛刺。"
+            }
+        ],
+        "callout": "写作结构借鉴（仿 AStitch 范例）：先给整体量化比例，再聚焦高价值大算子，紧接着主动剖析落后特例。"
+    },
+    {
+        "id": 38,
+        "type": "cards",
+        "section": "5.1 FIGURE 10 · 落后特例归因",
+        "title": "5.3 深度归因：为什么部分卷积与极小算子落后？（诚实边界）",
+        "subtitle": "精读 §5.1 对 Figure 10 负结果的客观剖析——顶会论文“主动解释短板”的典范写法",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FAILURE ANALYSIS p.243",
+        "excerpt": "We observe that the majority of operators that ROLLER performs worse are convolution operators with 3×3 or larger filters, which are usually implemented with a more efficient numerical algorithm (e.g., Winograd) in cuDNN and hard to be expressed by the tensor expression... The rest 27.7% and 19.3% are mainly small operators or with irregular tensor shapes... only 1.65ms and 1.16ms on average.",
+        "points": [
+            {
+                "subtitle": "归因一：3×3 及以上卷积落后 cuDNN —— 算法级代差而非编译缺陷",
+                "body": "cuDNN 底层使用 Winograd 等快速数值变换降低乘法次数，而现有张量表达式（含 TVM/Ansor）只能表达直接卷积，故三者在该类卷积上均慢于 cuDNN——作者精准将问题界定在“表达层”而非“构造层”。"
+            },
+            {
+                "subtitle": "归因二：极小与不规则算子落后 Ansor —— 量化其全局影响极微",
+                "body": "对比 TVM/Ansor 落后的 27.7%/19.3% 算子集中在难以硬件对齐的小算子与怪异形状上，但作者立刻给出平均耗时仅 1.65ms / 1.16ms 的硬数据，证明其对端到端整网延迟影响远小于大算子。"
+            }
+        ],
+        "callout": "精读收获：优秀的实验分析从不藏拙，而是把落后项的原因拆清、影响面量化，反而增强全文可信度。"
+    },
+    {
+        "id": 39,
+        "type": "split_img",
+        "section": "5.1 COMPILATION TIME · FIG 11",
+        "title": "5.4 编译耗时跨越三个数量级：0.43 秒 vs 0.66 小时（Figure 11）",
+        "subtitle": "§5.1 Compilation time：为什么 TVM 前 40 算子极快，而 ROLLER 全谱稳定在秒级？",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FIGURE 11 p.244",
+        "excerpt": "The average operator compilation time for TVM is 0.65 hours (up to 7.89h)... Ansor takes 0.66 hours on average (up to 2.17h). In contrast, ROLLER's top-1 kernel results can be generated in 1 second for most operators and in 0.43s on average... top-10 average compilation time is only 13.3 seconds.",
+        "img": "assets/paper_figs/fig11_compile_time.png",
+        "img_caption": "论文 Figure 11：119 个算子按编译耗时升序排列的对比曲线（纵轴对数坐标，跨越 4 个数量级）",
+        "points": [
+            {
+                "subtitle": "细节解读：TVM 曲线为何在前 40 算子处出现断崖跳变？",
+                "body": "前 40 个为逐元素/归约/池化算子，TVM 直接套用手工模板免搜索（<10s），一旦进入卷积/矩阵乘便飙升至数小时；Ansor 对所有算子建搜索空间，全程高位运行。"
+            },
+            {
+                "subtitle": "ROLLER 耗时收敛的物理原因",
+                "body": "递归放大深度严格受片上内存容量封顶，故算法本身耗时 <1s 迅速收敛；top-10 的 13.3s 几乎全花在调用 nvcc 编译和真机复测上。"
+            }
+        ],
+        "callout": "核心反差：把“指数级搜索空间”变成“容量封顶的有限递归”，是从小时压到秒的根本原因。"
+    },
+    {
+        "id": 40,
+        "type": "split_img",
+        "section": "5.1 SCALABILITY · FIG 12–13",
+        "title": "5.5 大规模与 Batch 线性扩展实证（Figure 12–13 & Fig 14）",
+        "subtitle": "§5.1 Scale-out with operator size：当问题规模变大，ML 搜索空间爆炸，而 ROLLER 稳健线性缩放",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 SCALABILITY p.244",
+        "excerpt": "For the MatMul operator, both Ansor and ROLLER have a linear scalability over the batch sizes... ROLLER can outperform TVM by average 11.2× and up to 36.1×. Note that Ansor is unable to search for a valid kernel for the batch size over 2048... TVM and Ansor compile time grows constantly with batch size, while ROLLER stays at 1s (top-1) and 16s (top-10).",
+        "img": "assets/paper_figs/fig12_13_scaling.png",
+        "img_caption": "论文 Figure 12 (BERT MatMul 随 M 缩放) 与 Figure 13 (ResNet Conv2D 随 Batch 缩放)",
+        "points": [
+            {
+                "subtitle": "执行性能扩展：MatMul 最高超 TVM 36.1×，Conv2D 超 1.54×",
+                "body": "随 M/Batch 放大，ROLLER 始终贴近 cuBLAS 线性扩展；Ansor 在 Conv2D Batch>2048 时默认配置直接搜不出合法内核，TVM 则出现次线性性能塌陷。"
+            },
+            {
+                "subtitle": "编译耗时扩展（Fig 14 佐证）",
+                "body": "ML 搜索空间随维度指数膨胀，导致 TVM/Ansor 编译升至 2.36h/1.19h；ROLLER 因片上容量固定，始终稳在 1s（top-1）/ 16s（top-10）。"
+            }
+        ],
+        "callout": "呼应课件 L06-01：规模放大时计算占比压倒发射开销，呈现出近乎理想的 Gustafson 弱扩展性。"
+    },
+    {
+        "id": 41,
+        "type": "split_img",
+        "section": "5.1 TENSORCORE & SMALL OPS",
+        "title": "5.6 TensorCore 指令对齐与小算子缩减实证（Figure 15 & 16）",
+        "subtitle": "§5.1 TensorCore & Small operators：一行规则接入 16×16×16 WMMA，Shrinking 挽救小算子 2.3×",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FIG 15–16 p.245",
+        "excerpt": "By constructing from the aligned rTile shape (16×16×16 WMMA), ROLLER can quickly produce good kernels on TensorCores, within a 43% gap to cuBLAS, whereas TVM fails on 3 of 4 operators even after 10,000 steps... Shrinking rTile improves performance by 2.3× on average (still 50% slower than Ansor, 6.6× faster than TVM).",
+        "img": "assets/paper_figs/fig15_16_tc_small.png",
+        "img_caption": "论文 Figure 15 (TensorCore MatMul 延迟) 与 Figure 16 (小算子 Roller-O vs 缩减后 Roller-S)",
+        "points": [
+            {
+                "subtitle": "Figure 15：TensorCore 扩展性碾压 TVM",
+                "body": "Ansor 不支持 TensorCore，TVM 调优 10,000 步仍在 3/4 算子上失败；ROLLER 仅靠规则一对准 16×16×16 即秒级出合法高速内核。"
+            },
+            {
+                "subtitle": "Figure 16：rTile Shrinking 的真实收益与坦诚边界",
+                "body": "缩块（Roller-S）打破 SM 饥饿，较原始大块（Roller-O）平均提速 2.3×、快于 TVM 6.6×；但作者亦坦承小算子仍慢于 Ansor 50%，可结合搜索微调。"
+            }
+        ],
+        "callout": "工程实证：对齐规则让新硬件 ISA（如 WMMA）接入成本近乎为零，而非重新发明搜索空间。"
+    },
+    {
+        "id": 42,
+        "type": "split_img",
+        "section": "5.1 IRREGULAR SHAPES · FIG 17",
+        "title": "5.7 不规则张量形状优化：轴融合与 ε 填充递进收益（Fig 17）",
+        "subtitle": "§5.1 Irregular shapes：逐步开启 Axis Fusion 与 ε=0.4/1.0 填充，拆解每一项优化的独立贡献",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FIGURE 17 p.245",
+        "excerpt": "First, with axis fusion optimization, ROLLER is able to have more rTiles that aligns with the tensor shapes, which improves the kernel performance by 1.5× on average. Moreover, with the tensor padding optimizations (at ε of 1.0), ROLLER can further improve performance than Roller-F by 1.4×.",
+        "img": "assets/paper_figs/fig17_irregular.png",
+        "img_caption": "论文 Figure 17：6 个不规则卷积算子上 Roller-B → Roller-F(轴融合) → Roller-P0.4/P1.0 递进提速",
+        "points": [
+            {
+                "subtitle": "Step 1：Roller-B → Roller-F（Axis Fusion 均提速 1.5×）",
+                "body": "将小维度/质数维安全合并后，原本几乎无对齐解的卷积一下子释放出大量合法 rTile，平均延迟骤降 1.5×。"
+            },
+            {
+                "subtitle": "Step 2：Roller-F → Roller-P1.0（放宽 ε 再提速 1.4×）",
+                "body": "极度不规则形状下小 ε 过严会误杀高性能大块；放宽 ε 至 1.0 允许适度冗余换取全对齐大事务，最终多处追平乃至反超 Ansor。"
+            }
+        ],
+        "callout": "因果对应：Figure 17 的四根柱子精确一一呼应 §3.1 规则四与 §3.2 轴融合设计，逻辑严丝合缝。"
+    },
+    {
+        "id": 43,
+        "type": "split_img",
+        "section": "5.1 MICRO-PERF MODEL · FIG 18",
+        "title": "5.8 微性能模型精度验证：为何小线程区误差反而印证 rTile？",
+        "subtitle": "§5.1 Micro-performance model 配合 Figure 18：三层吞吐实测 vs 预测曲线的深层启示",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 FIGURE 18 p.245",
+        "excerpt": "When the configuration is not aligned with the parallelism of execution units, i.e., thread number per block is less than 128 (4 warps), our model produces a relatively estimation error, especially for DRAM throughput... Thus, our micro-performance model is accurate only for those shape-aligned configurations (i.e., rTiles).",
+        "img": "assets/paper_figs/fig18_micro_perf.png",
+        "img_caption": "论文 Figure 18：DRAM、Shared Memory 与 Compute 吞吐的模型预测与真机实测对照（横轴 T 线程×B 块）",
+        "points": [
+            {
+                "subtitle": "饱和对齐区（T≥128 且 B≥80）：三层拟合近乎重合",
+                "body": "只要每块不少于 4 个 Warp（打满 SM 4 个调度器）且块数铺满 80 SM，解析模型对 DRAM（~900GB/s）、SRAM 与 FP32 算力的预测高度精准。"
+            },
+            {
+                "subtitle": "非对齐小线程区（T=32/64 或 B<80）的反向印证",
+                "body": "未饱和区存在明显偏差，但这恰恰证明了 ROLLER 的核心论点：正因为把空间限制在对齐 rTile 上，才用极简解析模型取代了复杂模拟器！"
+            }
+        ],
+        "callout": "呼应课件 L07-01 P31：模型无需预测垃圾配置，只需在有效对齐工作区精准排序即可胜任编译决策。"
+    },
+    {
+        "id": 44,
+        "type": "split_img",
+        "section": "5.1 UTILIZATION & ABLATION",
+        "title": "5.9 硬件利用率（Table 2）与四大对齐消融实验（Table 3）",
+        "subtitle": "§5.1 Kernel performance：核查理论硬件极限，并逐条开启四条对齐规则量化各自贡献",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 TABLES 2–3 p.246",
+        "excerpt": "66% of them utilize more than 90% of the theoretical limit. For the few under-utilized kernels (<80%), they are mostly small operators with insufficient parallelisms... MemAlign and EUAlign together improve performance by 1.88×. BankAlign has relatively small improvement because most kernels are already bank conflict free.",
+        "img": "assets/custom_figs/custom_ablation_util.png",
+        "img_caption": "依据论文 Table 2（饱和层硬件利用率分布）与 Table 3（四大对齐增量消融）重绘",
+        "points": [
+            {
+                "subtitle": "Table 2 践行课件 L01 “FAST != EFFICIENT”",
+                "body": "不仅比基线快，还直接核验饱和层相对硬件理论峰值的利用率：78/119（66%）达 90–100%，84% 超 80%，逼近物理极限。"
+            },
+            {
+                "subtitle": "Table 3 一对一消融验证 §3.1 四条规则",
+                "body": "Baseline 1.00× → +MemAlign 1.42×（+42% 合并访存）→ +EUAlign 1.88×（+46% Warp 满载）→ +ShapeAlign 1.92× → +BankAlign 1.94×（多数内核天然无冲突，但特定转置/列读不可或缺）。"
+            }
+        ],
+        "callout": "消融铁律（仿 AStitch 范例）：每一条前文提出的技术点，都在实验里通过逐项开关给出精确量化交代。"
+    },
+    {
+        "id": 45,
+        "type": "split_img",
+        "section": "5.1 END-TO-END MODELS · TABLE 4",
+        "title": "5.10 端到端模型评测：BERT / ResNet / NASNet / LSTM（Table 4）",
+        "subtitle": "§5.1 End-to-end performance：Rammer+ROLLER 在编译耗时与大规整/并行模型延迟上双线胜出",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1 TABLE 4 p.246",
+        "excerpt": "For the BERT-Large and LSTM models, ROLLER can outperform all other frameworks and compilers, by 1.07× and 1.55× faster than TF and TensorRT... Ansor requires 29.3 hours on average (NASNet 41.8h for only 32%). In contrast, ROLLER only takes 422s on average to compile these models (41% spent in Rammer graph stage).",
+        "img": "assets/custom_figs/custom_e2e_table4.png",
+        "img_caption": "依据论文 Table 4 重绘：四模型 V100 端到端编译耗时（对数轴）与归一化执行延迟",
+        "points": [
+            {
+                "subtitle": "编译耗时压降 250×：均耗 29.3 小时 → 422 秒",
+                "body": "BERT-Large 371s、ResNet 352s、NASNet 668s、LSTM 298s；且 TF-XLA 在 BERT/NASNet 均 OOM，TF-TRT 触发 2GB protobuf 崩溃，Ansor 无法编出 BERT。"
+            },
+            {
+                "subtitle": "执行延迟对比与 LSTM 1.55× 反超 TensorRT 的奥秘",
+                "body": "BERT（4850ms）与 LSTM（20ms）领跑全场——因 ROLLER Scale-up 可控生成高资源效率内核，给 Rammer 腾出丰富 SM 并排调度空间；ResNet/NASNet 略慢于 XLA/TRT 仍归因于 3×3 卷积 Winograd。"
+            }
+        ],
+        "callout": "系统协同红利：算子级“资源克制”释放了图级多算子并发，这正是 Rammer + ROLLER 1+1>2 的原因。"
+    },
+    {
+        "id": 46,
+        "type": "table",
+        "section": "5.1–5.2 K80 & AMD MI50",
+        "title": "5.11 跨卡泛化 I：NVIDIA K80 与 AMD MI50 实证（Tables 5–6）",
+        "subtitle": "§5.1 K80 & §5.2 AMD ROCm：在非主流/弱库生态 GPU 上，ROLLER 反超官方库的比例大幅跃升",
+        "excerpt_tag": "ORIGINAL TEXT · §5.1–5.2 K80 & MI50 p.246–247",
+        "excerpt": "On K80, ROLLER produces 82.4%, 65.5% and 71.4% better kernels than CudaLib, TVM, and Ansor, with only 5.24ms (top-1) and 12.3s (top-10) compile time... On AMD MI50, ROLLER produces better kernels than ROCm libraries for 73.1% of operators (much higher than 59.7% on V100), taking 0.24s (top-1) and 7.69s (top-10).",
+        "headers": ["评测平台与基线", "超越官方库比例", "10% 内逼近官方库", "超越 TVM / Ansor 比例", "编译均耗（ROLLER top-1 / top-10 vs Ansor）"],
+        "rows": [
+            ["NVIDIA V100 (参照)", "59.7% (CudaLib)", "81.5%", "54.6% / 65.5%", "0.43s / 13.3s  vs  0.66h"],
+            ["NVIDIA K80 (Table 5)", "82.4% (CudaLib)", "83.2%", "65.5% / 71.4%", "5.24ms / 12.3s  vs  0.95h"],
+            ["AMD MI50 (Table 6)", "73.1% (RocLib)", "81.5%", "58.8% / 70.6%", "0.24s / 7.69s  vs  0.99h"]
+        ],
+        "callout": "战略洞察：厂商在旧卡（K80）与竞品卡（MI50）上难以投入海量人力维护汇编库，ROLLER 正好填补这一生态空白。"
+    },
+    {
+        "id": 47,
+        "type": "split_img",
+        "section": "5.2 GRAPHCORE IPU · FIG 19",
+        "title": "5.12 跨卡泛化 II：Graphcore IPU 全线超越 PopART（Figure 19）",
+        "subtitle": "§5.2 Graphcore IPU：分布式片上 SRAM 架构上平均提速 3.1×、最高 9.2×，揭示新兴芯片破局之道",
+        "excerpt_tag": "ORIGINAL TEXT · §5.2 GRAPHCORE IPU p.247",
+        "excerpt": "ROLLER can generate faster kernels than PopART for all operators, with an average of 3.1× and up to 9.2× speedup. Even comparing to modified Ansor, ROLLER achieves 2.9% average improvement... Note that IPU device compiler takes minutes per program, making ML-based search hours per operator, while ROLLER finishes top-10 in several minutes.",
+        "img": "assets/paper_figs/fig19_ipu.png",
+        "img_caption": "论文 Figure 19：Graphcore IPU 上 9 个 MatMul/Conv2D 算子相对 PopART 与适配版 Ansor 的延迟对比（对数轴）",
+        "points": [
+            {
+                "subtitle": "100% 算子超越官方 PopART（均 3.1×、最高 9.2×）",
+                "body": "在缺乏成熟手工库的新型 MIMD 芯片上，基于硬件物理规格构造的 rProgram 直接击败厂商官方库，且比适配版 Ansor 再快 2.9%。"
+            },
+            {
+                "subtitle": "新芯片上“为什么 ML 搜索彻底失效”的致命原因",
+                "body": "IPU 底层编译器编一个内核就要数分钟，导致搜索千步的 Ansor 耗时彻底不可承受；而 ROLLER 仅需评测 Top-10，几分钟即完成全部编译。"
+            }
+        ],
+        "callout": "全篇高潮呼应引言：不仅在 V100 上打平巨头库，更证明了 ROLLER 是新兴 AI 芯片打破 CUDA 生态垄断的利器。"
+    },
+
+    # =========================================================================
+    # Module 6: §6 Discussion, §7 Related Work & §8 Conclusion (P48 - P51)
+    # =========================================================================
+    {
+        "id": 48,
+        "type": "cards",
+        "section": "6 DISCUSSION & FUTURE WORK",
+        "title": "6.1 论文自我解剖：优化空间权衡与四大诚实局限（§6 精读）",
+        "subtitle": "§6 逐段拆解作者如何主动界定设计权衡（Trade-off）与未来四大开放难题",
+        "excerpt_tag": "ORIGINAL TEXT · §6 DISCUSSION & FUTURE WORK p.247–248",
+        "excerpt": "ROLLER fundamentally differs from existing DNN compilers by first optimizing data-tile throughput and then for parallelism... ROLLER cannot detect implicit register allocation beforehand (nvcc)... Some devices have NUMA architecture, making it difficult for the micro-performance model... Sparse kernels violate the assumption of homogeneous workload.",
+        "points": [
+            {
+                "subtitle": "核心设计权衡：大稠密算子优先（先数据复用，后并行度）",
+                "body": "立足“大稠密算子主导整网耗时”的事实，把数据复用作为主目标、硬件对齐作为硬约束；对小算子与不规则形状则用 Shrinking 和 ε 阈值作为补偿。"
+            },
+            {
+                "subtitle": "四大坦诚局限与未来工作（Future Work）",
+                "body": "• ① 依赖高级编译器 nvcc 导致隐式寄存器不可控 → 未来直出 PTX 汇编；\n• ② 移动端 GPU 等缺乏公开硬件参数 → 需借助微基准探测自动反推；\n• ③ NUMA 非对称访存架构 → 相同 rTile 在不同节点延迟不同，破坏微模型假设；\n• ④ 稀疏矩阵计算 → 非零元不均破坏 Scale-out 负载均衡，需结合上层稀疏编译器（如 SparTA）。"
+            }
+        ],
+        "callout": "顶级系统论文气质：主动划清“同构稠密假设”的适用边界，反而让读者对方法可靠性产生极高信任。"
+    },
+    {
+        "id": 49,
+        "type": "cards",
+        "section": "7 RELATED WORK · 四大脉络精读",
+        "title": "6.2 相关工作全景精读：ROLLER 在编译版图中的精准坐标（§7）",
+        "subtitle": "仿《AStitch / HSM 范例》学习 §7 四段式相关工作写法：按技术路线归类，每段末句亮出本质差异",
+        "excerpt_tag": "ORIGINAL TEXT · §7 RELATED WORK p.248",
+        "excerpt": "All these approaches (AutoTVM, FlexTensor, Ansor, Tiramisu, AKG) rely on a huge search space... OpenAI Triton relies on programmers to decide the block size and block scheduling, while this is the key problem ROLLER addressed... ROLLER's rTile abstraction complements the rTask concept in Rammer as it provides an efficient way to construct an rTask.",
+        "points": [
+            {
+                "subtitle": "脉络一（循环搜索与多面体）：TVM / AutoTVM / Ansor / AKG / Tiramisu",
+                "body": "均以嵌套循环为核心建模，无论是 ML 进化搜索还是整数规划求解都陷入超大空间与漫长编译；ROLLER 转向硬件对齐的构造式生成。"
+            },
+            {
+                "subtitle": "脉络二（分块原语与 IR）：TPP / OpenAI Triton / MLIR / TensorIR",
+                "body": "TPP 局限于二维张量原语；Triton 仍需程序员手动决定 block 尺寸与调度（恰是 ROLLER 自动解决的核心）；rTile 与 MLIR/TensorIR 的分块 IR 理念高度兼容。"
+            },
+            {
+                "subtitle": "脉络三与四（图级与专用算子）：XLA / Rammer & CUTLASS / DREW",
+                "body": "与图级编译器正交互补（rTile 为 Rammer 构造 rTask）；相比只针对 GEMM 的 CUTLASS 或只针对 CPU 卷积的解析模型，ROLLER 面向多算子与多加速器通用。"
+            }
+        ],
+        "callout": "延伸关联：我后续探索 Triton 写融合算子时，ROLLER 的 rTile 对齐法则正是手选 BLOCK_M/N/K 的理论指南。"
+    },
+    {
+        "id": 50,
+        "type": "cards",
+        "section": "8 CONCLUSION · 三段式收官",
+        "title": "6.3 论文总结精读：从技术方案到产业生态价值升华（§8）",
+        "subtitle": "仿《HSM 范例》拆解顶会 Conclusion 的经典“方法重申 → 实证结果 → 产业愿景”三步结构",
+        "excerpt_tag": "ORIGINAL TEXT · §8 CONCLUSION p.248",
+        "excerpt": "Instead of relying on costly machine learning algorithms to find a good solution in a large search space, ROLLER generates efficient kernels using a recursive construction-based algorithm that leverages the new rTile abstraction... More importantly, ROLLER offers a unique and significantly more efficient approach for new AI hardware vendors to build competent vendor-specific DNN libraries, bridging the ecosystem gap.",
+        "points": [
+            {
+                "subtitle": "第一层（重申差异化方法）",
+                "body": "摒弃昂贵的 ML 大空间搜索，通过贴合多重硬件特征的 rTile 抽象与递归构造算法，辅以无需反复上卡的微性能模型实现确定性内核生成。"
+            },
+            {
+                "subtitle": "第二层（锚定结果）与第三层（拔高生态意义）",
+                "body": "结果上实现秒级高性能编译（甚至在不成熟加速器上）；格局上直接指向 AI 芯片产业最大痛点——帮助新硬件厂商低成本跨过 CUDA 算子库生态鸿沟，推动加速器体系结构创新。"
+            }
+        ],
+        "callout": "写作模板收获：Conclusion 绝不堆新数据，而是用凝练的三句话把一篇编译器论文升华为产业生态价值。"
+    },
+    {
+        "id": 51,
+        "type": "cards",
+        "section": "精读思辨 · 仿范例深度追问",
+        "title": "6.4 精读后的批判性思考：我的 4 个深度追问与解答",
+        "subtitle": "仿《AStitch / HSM 范例》尾声风格，跳出论文原文提出独立批判与工程延伸思考",
+        "points": [
+            {
+                "subtitle": "追问 1：为什么 ROLLER 不直接把“双缓冲异步拷贝（cp.async）”纳入 rProgram？",
+                "body": "论文实验基于 V100（Volta，无 Ampere 硬件 cp.async）与 CUDA 10.2。若迁移至 A100/H100，只需在 HAL Load 接口补充流水线深度与异步阶段参数，即可将软件流水隐藏访存延迟纳入微性能模型。"
+            },
+            {
+                "subtitle": "追问 2：ROLLER 如何在单算子之外进一步做到“跨算子融合（如 FlashAttention）”？",
+                "body": "ROLLER 聚焦单算子/已融合表达式的调度；其团队后续在 OSDI '23 发表 Welder，将 rTile 推广至算子间跨层数据复用（tile-graph），正是对 ROLLER 这一局限的自然演进。"
+            },
+            {
+                "subtitle": "追问 3：微模型依赖“静态已知张量形状”，面对大模型动态序列长度如何应对？",
+                "body": "因单次编译仅 0.43 秒，可对常见桶尺寸（bucketing）在线 JIT 构造，或结合带界 ε 填充复用少量对齐内核模板，远比耗时数小时的 Ansor 更契合动态推理场景。"
+            },
+            {
+                "subtitle": "追问 4：个人手写 CUDA GEMM 还有意义吗？",
+                "body": "极具意义！正因为亲手踩过 32-Bank 冲突与寄存器溢出，我才能一眼看穿 §3.1 填充公式与 §4 96 寄存器红线背后的硬件真相；编译器自动化的正是体系结构工程师的第一性原理。"
+            }
+        ],
+        "callout": "至此完成 OSDI '22 ROLLER 全文逐节精读（P06–P51），下一章全面映射《并行计算》L01–L07 课程与代码实测。"
+    },
+
+    # =========================================================================
+    # Module 7: 《并行计算》L01–L07 课程全景映射与个人工程复现 (P52 - P60)
+    # =========================================================================
+    {
+        "id": 52,
+        "type": "split_img",
+        "section": "MODULE 07 · L01–L07 课程映射全景",
+        "title": "7.1 课程体系映射总览：L01–L07 × 个人 CUDA 基础 × ROLLER",
+        "subtitle": "将《并行计算》全部七讲理论工具与论文核心机制、个人 mlsys-learning-lab 实践建立三向互证",
+        "img": "assets/custom_figs/custom_l01_l07_map.png",
+        "img_caption": "自绘三层知识映射全景图：上层个人 CUDA 基础 ↔ 中层 ROLLER 四大模块 ↔ 底层 L01–L07 课程理论",
+        "points": [
+            {
+                "subtitle": "L01–L05：并行架构基础与 CUDA 编程实战",
+                "body": "精准对接 L01 FAST!=EFFICIENT、L03 Blocked/Interleaved 划分、L04 负载均衡与局部性、L05 SIMT Warp、合并访存、32-Bank 冲突及 L05-02 P87 思考题。"
+            },
+            {
+                "subtitle": "L06–L07：性能建模、可扩展性与评估方法论",
+                "body": "深度衔接 L06-02 层次化 Roofline 模型（Capacity Wall & Machine Balance）、L06-01 三大定律与 BSP 超步公式、L07-01 分析模型 vs 模拟器权衡，以及 L07-02 OpenMP 共享内存架构对比。"
+            }
+        ],
+        "callout": "评分对齐：系统构建 7 处详尽课程理论关联，全部附带定量公式或代码对照。"
+    },
+    {
+        "id": 53,
+        "type": "split_img",
+        "section": "课程关联一 · L06-02 & L02",
+        "title": "7.2 关联一：L06-02 层次化 Roofline 模型与 Fig 8 双截断",
+        "subtitle": "将 L06-02 专讲的 Hierarchical Roofline、Machine Balance 与 Capacity Miss 精确映射到 Scale-up 算法",
+        "img": "assets/custom_figs/custom_hierarchical_roofline.png",
+        "img_caption": "自绘 NVIDIA V100 层次化 Roofline 图：Naive (0.25) → SMEM Tiled (4.0) → ROLLER rTile (32.0) 爬坡轨迹",
+        "points": [
+            {
+                "subtitle": "多屋顶层次（L06-02 P25–29）↔ 三层 rProgram",
+                "body": "V100 同时存在寄存器、SMEM（~13.8 TB/s）、L2（~3.1 TB/s）与 DRAM（900 GB/s）多条带宽斜坡，rProgram 在 L0→L1→L2 逐层构造适配 rTile。"
+            },
+            {
+                "subtitle": "Capacity Miss & Machine Balance ↔ Fig 8 Line 13 / 17",
+                "body": "L06-02 的缓存容量未命中对应 Line 13 MemFootprint(T') > Capacity()；硬件平衡拐点 AI* = 15.7T / 900GB/s = 17.4 FLOP/B 恰对应 Line 17 MemPerf > MaxComputePerf，一触算力屋顶立即截断。"
+            },
+            {
+                "subtitle": "DataReuseScore = Roofline 最陡爬坡梯度",
+                "body": "每次按最大 Si 扩张维度，正是在 Roofline 图上以最少片上容量消耗向右上方跨越 DRAM 斜坡、进入算力平台区。"
+            }
+        ],
+        "callout": "核心映射：L06-02 提供性能瓶颈诊断框架，ROLLER Fig 8 将其直接自动化为编译器构造判据。"
+    },
+    {
+        "id": 54,
+        "type": "cards",
+        "section": "课程关联二 · L05-01 & L05-02",
+        "title": "7.3 关联二：L05 CUDA 存储层次、合并访存与 32-Bank 消除",
+        "subtitle": "对照课件 L05-01/02、个人笔记 02-Bank-Conflict.md 与 ROLLER 精确 Padding 公式",
+        "points": [
+            {
+                "subtitle": "1. L05-01 合并访存（Coalescing）↔ MemAlign（Table 3 贡献 1.42×）",
+                "body": "课件 L05-01 详细剖析了跨步访存对内存事务带宽的损耗；ROLLER 强制前导维对齐事务长度（V100=32B, MI50=64B），消融实证单此规则即带来 1.42× 累计提速。"
+            },
+            {
+                "subtitle": "2. L05-02 共享内存 Bank 冲突 ↔ storage_padding 通用公式",
+                "body": "个人笔记与 code/rtile_gemm.cu 中针对 V100（B=32, L=4B）手写 s_A[128][8+1]；ROLLER 给出通用代数公式 pad = (BL − N%(BL) + L⌈n/L⌉) % (BL) 并经 TVM storage_align 自动注入，连 K80 的 8B Bank 也能一并搞定。"
+            },
+            {
+                "subtitle": "3. L05-01 SIMT Warp 执行 ↔ EUAlign（1.42× → 1.88×）",
+                "body": "强约束线程数对齐 Warp=32 / Wavefront=64，根除半残 Warp 掩码空泡，把累计性能推升至 1.88×。"
+            }
+        ],
+        "callout": "印证闭环：课件 L05 阐明硬件惩罚机理，ROLLER 用三条编译期约束将其系统根除。"
+    },
+    {
+        "id": 55,
+        "type": "cards",
+        "section": "课程关联三 · L06-01",
+        "title": "7.4 关联三：L06-01 可扩展性定律、并行效率与 BSP 超步同构",
+        "subtitle": "用 L06-01 经典理论工具审视 ROLLER 的实验缩放规律与 GPU 线程块内层循环",
+        "points": [
+            {
+                "subtitle": "1. Amdahl / Gustafson 强弱扩展性 ↔ Fig 12–13 & Fig 16",
+                "body": "Fig 12–13 展示问题规模随 M/Batch 放大时计算占比压倒固定开销，呈现近线性弱扩展性；而小算子（Fig 16）因并发块数不足受限于 Amdahl 并行瓶颈，需借 Shrinking 细化粒度。"
+            },
+            {
+                "subtitle": "2. 并行效率 E(p) = T1 / (p·Tp) ↔ Table 2 理论利用率",
+                "body": "Table 2 实测 66% 算子效率达 90–100%、84% 超 80%，在全卡多核上逼近成本最优（Cost-Optimal）。"
+            },
+            {
+                "subtitle": "3. BSP 模型 Tp = w + g·h + l ↔ GPU Block 内核超步映射",
+                "body": "L06-01 P89–100 的 BSP 超步“局部计算(w) + 通信(g·h) + 屏障同步(l)”与 GPU Block 沿 K 轴循环完全同构：全局加载(g·h) → __syncthreads()(l) → 寄存器外积(w) → __syncthreads()(l)。"
+            }
+        ],
+        "callout": "理论升华：源自分布式集群的 BSP 超步公式，在 GPU 片上线程块内层循环中具有一致的数学同构。"
+    },
+    {
+        "id": 56,
+        "type": "cards",
+        "section": "课程关联四至六 · L07 / L04 / L03 / L01",
+        "title": "7.5 关联四至六：模拟器抽象哲学、负载均衡与 OpenMP 对比",
+        "subtitle": "打通 L07-01 评估权衡、L03/L04 划分调度与 L07-02 CPU 共享内存体系差异",
+        "points": [
+            {
+                "subtitle": "关联四（L07-01）：分析模型 vs 周期模拟器 vs 真机权衡",
+                "body": "L07-01 P29–31 指出周期级模拟器（gem5）既慢且误差可超 40%，强调“只要保证最关心的排序趋势正确即可”。ROLLER 微模型放弃未对齐区精度，毫秒级锁定 Top-10 再由 13s 真机复测收尾，完美践行这一哲学。"
+            },
+            {
+                "subtitle": "关联五（L03 & L04）：Blocked/Interleaved 协同与尾波负载均衡",
+                "body": "外层 SM/Block 分配采用 Blocked 保护空间局部性，内层 Warp 搬运采用 Interleaved 保护合并访存；归约轴同核复用减通信，小算子借 rTile Shrinking 挽救 SM 饥饿（2.3×）。"
+            },
+            {
+                "subtitle": "关联六（L01 & L07-02）：FAST != EFFICIENT 与 OpenMP 架构对照",
+                "body": "Table 2 直接核验硬件利用率呼应 L01 P108；对比 L07-02 CPU OpenMP 靠硬件缓存一致性隐式共享（易遇 False Sharing 与 NUMA 衰减），GPU 用显式 Scratchpad SMEM 省去一致性协议面积，也恰印证 §6 中 ROLLER 在 NUMA 芯片上失准的根因。"
+            }
+        ],
+        "callout": "全景贯通：至此，课程 L01 至 L07 全部七讲核心理论均与 ROLLER 论文机理完成双向互证。"
+    },
+    {
+        "id": 57,
+        "type": "code_split",
+        "section": "课程思辨 · L05-02 Page 87 思考题",
+        "title": "7.6 课件思考题剖析：系统解答 L05-02 Page 87 矩阵乘法考问",
+        "subtitle": "以课件原版代码与 ROLLER / 个人实践 code/rtile_gemm.cu 对照回答“主要性能问题是什么？主要限制是什么？”",
+        "code": "// 课件 L05-02 Page 79-86 原型代码\n__global__ void MatrixMultiplyKernel(\n    const float* devM, const float* devN,\n    float* devP, const int width) {\n  int tx = threadIdx.x, ty = threadIdx.y;\n  float pValue = 0;\n  for (int k = 0; k < width; k++) {\n    float m = devM[ty * width + k];\n    float n = devN[k * width + tx];\n    pValue += m * n;\n  }\n  devP[ty * width + tx] = pValue;\n}\n// Page 85-86 启动配置：\ndim3 threads(width, width);\ndim3 blocks(1, 1); // 单 Block 启动限制\nMatrixMultiplyKernel<<<blocks, threads>>>(...);",
+        "points": [
+            {
+                "subtitle": "考问 1：主要性能问题是什么？（Performance Bottlenecks）",
+                "body": "① 严重受限于 DRAM 带宽（L06-02 Roofline）：每算 1 次乘加（2 FLOP）需从全局显存读 2 个 float（8B），无片上复用，运算强度恒为 AI = 0.25 FLOP/B，远低于 V100 拐点 17.4，95%+ 时间停顿在访存；\n② 局部性缺失：未用 Shared Memory 与寄存器复用，整体全局读取膨胀 width 倍。"
+            },
+            {
+                "subtitle": "考问 2：主要限制是什么？（Architectural Limitations）",
+                "body": "① 单 Block 线程上限崩溃：硬件限制每 Block 至多 1024 线程，threads(width, width) 一旦 width > 32（如 33×33=1089）直接非法启动失败；\n② SM 严重闲置（L04-01）：blocks(1, 1) 仅用 1/80 SM，理论算力利用率 < 1.25%。"
+            },
+            {
+                "subtitle": "ROLLER 构造式解法（已写入 code/rtile_gemm.cu）",
+                "body": "Grid 二维切块铺满 80 SM 破除规模与核数限制；L1 128×128×8 + Bank Padding + L0 8×8 寄存器外积将 AI 拉升 128× 至 32.0 FLOP/B，跨越 V100 算力拐点。"
+            }
+        ],
+        "callout": "代码验证：code/rtile_gemm.cu 同时内置 L05-02 诊断、16×16 Tiled 与 128×128×8 rTile 三代内核及随机误差校验。"
+    },
+    {
+        "id": 58,
+        "type": "cards",
+        "section": "个人实践闭环 · CODE 复现",
+        "title": "7.7 个人工程闭环：mlsys-learning-lab × micro_perf_model.py 实测",
+        "subtitle": "本地复现 ROLLER §3.1–§3.3 算法并在原文 Table 1 真实算子尺寸上验证物理构造行为",
+        "points": [
+            {
+                "subtitle": "1. code/micro_perf_model.py 实跑验证（Table 1 M0/M1/M2 & 小算子）",
+                "body": "• Table 1 M0 (65536×1024×2)：合法候选缩至 147 个，K=2 精确对齐使 Shape Padding 冗余 = 0.0%，Top-1 达 12.8 Waves（98.5% 尾波效率）；\n• Table 1 M1 (128×1000×4032)：自动识别非整除 N=1000，选出 32×64×32（ε 浪费仅 2.4%）；\n• Table 1 M2 (65536×4096×1024)：构造出 256×256×8，4096 Blocks 跑满 98.5% SM 波次，DRAM AI = 64.0 > 17.4 拐点；\n• 小矩阵 (256×256×256)：自动触发 Scale-out Shrinking 缩至 32×32×32 切出 64 Blocks 挽救 SM 利用率。"
+            },
+            {
+                "subtitle": "2. 衔接个人 AI Infra 实践路线",
+                "body": "面向我的后续单卡推理算子优化方向（融合算子与 Nsight Compute 性能诊断）：此次深入吃透的 rTile 对齐约束、Bank 填充公式与层次化 Roofline 建模，可直接迁移为后续编写高性能 CUDA/Triton 内核的设计准绳。"
+            }
+        ],
+        "callout": "全部代码、LaTeX 报告与六阶学习手册均已归档至 GitHub 仓库，便于老师直接查阅：",
+        "repo_url": REPO_URL
+    },
+    {
+        "id": 59,
+        "type": "table",
+        "section": "课程知识点映射汇总表",
+        "title": "7.8 课程 L01–L07 知识点与 ROLLER 精读映射总览（评分核查表）",
+        "subtitle": "对照课程评分标准，系统汇总七大课程知识点关联、对应论文机制与本作业落点",
+        "headers": ["课程课件模块", "核心讲授知识点", "ROLLER 论文对应机制与章节", "本作业对应页面与代码"],
+        "rows": [
+            ["L01 课程导论", "FAST != EFFICIENT；硬件效率权衡", "Table 2 核查 119 算子饱和层理论利用率（66% 达 90–100%）", "P44, P56 · custom_ablation_util.png"],
+            ["L02 & L06-02", "层次化 Roofline、Machine Balance、Capacity Wall", "Fig 8 Line 13 容量墙与 Line 17 算力屋顶截断", "P25, P53 · custom_hierarchical_roofline.png"],
+            ["L03 编程模型", "Blocked 阻塞划分 vs Interleaved 交叉指派", "外层块级划分护局部性 + 内层 Warp 交叉合并读", "P56 · code/rtile_gemm.cu"],
+            ["L04-01/02", "负载均衡、尾波效应与局部性通信缩减", "Scale-out 归约轴同核复用 + 小算子 Shrinking（2.3×）", "P26, P41, P56 · Fig 16"],
+            ["L05-01/02", "SIMT Warp、Coalescing、Shared Mem、Bank 冲突", "四大硬件对齐规则 + 精确 Bank Padding 公式", "P16, P17, P54, P57 · Fig 5 & P87 答疑"],
+            ["L06-01 性能模型", "强弱可扩展性、并行效率 E(p)、BSP 超步公式", "Fig 12–13 线性扩展；Load→Sync→Compute 超步映射", "P40, P55 · Fig 12–13 & Table 2"],
+            ["L07-01/02", "分析模型 vs 周期模拟器权衡；OpenMP 内存模型", "微模型 + Top-10 复测；对比 CPU 一致性与 NUMA 局限", "P43, P48, P56 · Fig 18 & §6 NUMA"]
+        ],
+        "callout": "综合核验：41+ 页原文逐字摘录、18 张配图 56:44 均衡分布、7 处课程深度关联与本地 CUDA/Python 复现闭环。"
+    },
+    {
+        "id": 60,
+        "type": "cover",
+        "section": "汇报完毕 · 敬请指正",
+        "title": "汇报总结与在线仓库查阅（Q&A）",
+        "subtitle": "以体系结构物理约束指导并行程序构造——从原文逐节精读、手写 CUDA GEMM 到自动化张量编译的完整闭环",
+        "meta": [
+            "演示文稿：deliverables/UCAS_HIAS_ROLLER_Presentation.html / .pptx / .pdf（共 60 页，41+ 页原文摘录 + 18 张均衡配图）",
+            "技术报告：deliverables/UCAS_HIAS_ROLLER_Report.pdf / .tex / .md（霞鹜文楷 LaTeX 风格 + L01–L07 映射）",
+            "复现代码：code/rtile_gemm.cu (三代 GEMM 对照) & code/micro_perf_model.py (ROLLER 构造与微模型仿真)",
+            "分层学习文档：docs/learning/00–05（L0 导读至 L5 复现与答辩自测，6 篇循序渐进手册）"
+        ],
+        "repo_url": REPO_URL
+    }
 ]
 
 if __name__ == "__main__":
