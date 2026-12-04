@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """
 scripts/build_presentation.py
-按照 tech-orator 审美规范（同色系深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE、
-极简学术排版、零 Emoji、零高饱和霓虹色、内置可点击 GitHub 超链接）生成：
-1. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx (36 页原生可编辑 PPTX)
-2. build/UCAS_HIAS_ROLLER_Presentation.html        (中间渲染 HTML)
-3. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf  (36 页零溢出高清学术 PDF)
+严格遵循更新后的 tech-orator 视觉与交互规范：
+- 高斯模糊 (backdrop-filter: blur(...)) + 实色/微噪点哑光质感视效混用（严禁液态玻璃）
+- 纯粹同色系三档渐变（深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE，支持切换墨绿 #2E463B -> 鼠尾草 #9CAF88 -> 奶绿 #E6EBE0）
+- 浅色 / 深色双主题自适应 + 铣削内凹槽控件 + 键盘/按钮/目录抽屉交互演示
+输出：
+1. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx  (36 页原生可编辑 PPTX)
+2. deliverables/UCAS_HIAS_ROLLER_Presentation.html  (离线自包含交互式演示文稿，通过 doc_audit.py audit-html)
+3. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf   (36 页高清 PDF，本地霞鹜文楷嵌入)
 """
 
 import os
@@ -34,17 +37,17 @@ VENDOR_WENKAI_CSS = os.path.join(BASE_DIR, ".cache", "vendor", "lxgw-wenkai", "p
 os.makedirs(DELIV_DIR, exist_ok=True)
 os.makedirs(BUILD_DIR, exist_ok=True)
 
-# tech-orator Tone-on-Tone 深蓝雾白调色板（克制、高对比、去 AI 模板感）
-C_DEEP       = RGBColor(31, 58, 95)     # #1F3A5F 深蓝 (主标题 / 主强调线 / 封面底)
-C_DEEP_DARK  = RGBColor(20, 38, 64)     # #142640 极深墨蓝 (封面暗底)
-C_MID        = RGBColor(110, 140, 168)  # #6E8CA8 雾蓝 (次级强调 / 眉脚)
-C_LIGHT      = RGBColor(220, 230, 238)  # #DCE6EE 月白 (分割线 / 边框)
-C_PAPER      = RGBColor(245, 248, 251)  # #F5F8FB 质感哑光纸白 (内容块底色)
-C_CANVAS     = RGBColor(252, 253, 254)  # #FCFDFE 宣纸白画布
-C_INK        = RGBColor(24, 41, 64)     # #182940 正文深墨
-C_SUB        = RGBColor(74, 93, 115)    # #4A5D73 副标题灰蓝
+# 同色系三档渐变：深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE
+C_DEEP       = RGBColor(31, 58, 95)     # #1F3A5F
+C_DEEP_DARK  = RGBColor(20, 38, 64)     # #142640
+C_MID        = RGBColor(110, 140, 168)  # #6E8CA8
+C_LIGHT      = RGBColor(220, 230, 238)  # #DCE6EE
+C_PAPER      = RGBColor(245, 248, 251)  # #F5F8FB
+C_CANVAS     = RGBColor(252, 253, 254)  # #FCFDFE
+C_INK        = RGBColor(24, 41, 64)     # #182940
+C_SUB        = RGBColor(74, 93, 115)    # #4A5D73
 C_WHITE      = RGBColor(255, 255, 255)
-C_CODE_BG    = RGBColor(246, 248, 250)  # 浅纸代码底（学术风，不刺眼）
+C_CODE_BG    = RGBColor(246, 248, 250)
 
 
 def clean_text(s: str) -> str:
@@ -60,7 +63,6 @@ def add_picture_fit(slide, img_rel_path, box_left, box_top, box_w, box_h):
     with Image.open(abs_path) as im:
         iw, ih = im.size
     ratio_img = iw / ih
-    ratio_box = box_w / box_h
     pad = Inches(0.08)
     inner_w = box_w - 2 * pad
     inner_h = box_h - 2 * pad
@@ -89,13 +91,11 @@ def _draw_canvas_and_header(slide, section_tag, title, subtitle):
     bg.fill.fore_color.rgb = C_CANVAS
     bg.line.fill.background()
 
-    # 极细顶部装饰线 (2pt 深蓝)
     top_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(0.05))
     top_bar.fill.solid()
     top_bar.fill.fore_color.rgb = C_DEEP
     top_bar.line.fill.background()
 
-    # 顶部克制学术眉标（左：课程，右：当前章节）
     tb_l = slide.shapes.add_textbox(Inches(0.65), Inches(0.18), Inches(6.5), Inches(0.28))
     p_l = tb_l.text_frame.paragraphs[0]
     p_l.text = "UCAS HIAS · Parallel Computing Final Project"
@@ -112,13 +112,11 @@ def _draw_canvas_and_header(slide, section_tag, title, subtitle):
     p_r.font.color.rgb = C_DEEP
     p_r.alignment = PP_ALIGN.RIGHT
 
-    # 眉底细线
     hl = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.65), Inches(0.49), Inches(12.03), Inches(0.012))
     hl.fill.solid()
     hl.fill.fore_color.rgb = C_LIGHT
     hl.line.fill.background()
 
-    # 完整论断式主标题（深蓝）
     tb_t = slide.shapes.add_textbox(Inches(0.65), Inches(0.60), Inches(12.03), Inches(0.54))
     tb_t.text_frame.word_wrap = True
     p_t = tb_t.text_frame.paragraphs[0]
@@ -128,7 +126,6 @@ def _draw_canvas_and_header(slide, section_tag, title, subtitle):
     p_t.font.bold = True
     p_t.font.color.rgb = C_DEEP
 
-    # 副标题（雾蓝灰）
     tb_s = slide.shapes.add_textbox(Inches(0.65), Inches(1.16), Inches(12.03), Inches(0.36))
     tb_s.text_frame.word_wrap = True
     p_s = tb_s.text_frame.paragraphs[0]
@@ -147,7 +144,6 @@ def _draw_slab(slide, x, y, w, h, sub, body, font_sz=10.5, accent_color=None):
     card.line.color.rgb = C_LIGHT
     card.line.width = Pt(0.75)
 
-    # 左侧 2.5pt 竖向细线（编辑风层次，去圆角气泡感）
     bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y, Inches(0.045), h)
     bar.fill.solid()
     bar.fill.fore_color.rgb = accent_color
@@ -249,7 +245,7 @@ def _draw_footer(slide, idx, total):
 
 
 def build_pptx(out_pptx):
-    print("正在生成 36 页同色系学术风 PPTX ...")
+    print("正在生成 36 页纯同色系 PPTX ...")
     prs = pptx.Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
@@ -266,7 +262,6 @@ def build_pptx(out_pptx):
             bg.fill.fore_color.rgb = C_DEEP_DARK
             bg.line.fill.background()
 
-            # 左侧雾蓝窄条
             rail = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.16), Inches(7.5))
             rail.fill.solid()
             rail.fill.fore_color.rgb = C_MID
@@ -313,7 +308,6 @@ def build_pptx(out_pptx):
                 p.font.color.rgb = RGBColor(196, 210, 224)
                 p.space_after = Pt(5)
 
-            # 可点击 GitHub 仓库入口栏
             if s.get("repo_url"):
                 rbox = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.95), Inches(6.48), Inches(11.4), Inches(0.46))
                 rbox.fill.solid()
@@ -420,7 +414,6 @@ def build_pptx(out_pptx):
             for ci in range(n_cols):
                 tbl.columns[ci].width = col_w
 
-            # booktabs 学术表头：浅月白底 + 深蓝粗字（克制去沉重黑块）
             for ci, h_txt in enumerate(headers):
                 cell = tbl.cell(0, ci)
                 cell.fill.solid()
@@ -531,156 +524,46 @@ def format_html_text(txt: str) -> str:
     return t
 
 
-def build_html(out_html, asset_prefix="../"):
-    print("正在生成 36 页同色系学术风 HTML 幻灯片 ...")
+def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=False):
+    """
+    生成高斯模糊 + 哑光质感视效混用（严禁液态玻璃）、纯同色系三档渐变（深蓝雾白 / 墨绿奶绿）
+    且支持浅/深双主题与键盘导航的交互式演示 HTML（同时通过 @media print 无缝导出 36 页 PDF）。
+    """
     total = len(SLIDES)
-    wenkai_uri = "file:///" + os.path.abspath(VENDOR_WENKAI_CSS).replace("\\", "/")
+    wenkai_link = ""
+    if embed_local_wenkai and os.path.exists(VENDOR_WENKAI_CSS):
+        wenkai_uri = "file:///" + os.path.abspath(VENDOR_WENKAI_CSS).replace("\\", "/")
+        wenkai_link = f'<link rel="stylesheet" href="{wenkai_uri}">'
 
-    parts = [f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<title>UCAS HIAS Parallel Computing Final Project — ROLLER (OSDI '22)</title>
-<link rel="stylesheet" href="{wenkai_uri}">
-<style>
-  @page {{ size: 16in 9in; margin: 0; }}
-  * {{ box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }}
-  body {{
-    margin: 0; padding: 0; background: #142640;
-    font-family: "LXGW WenKai Screen", "Microsoft YaHei", -apple-system, sans-serif;
-    color: #182940;
-  }}
-  .slide {{
-    width: 16in; height: 9in; max-width: 16in; max-height: 9in;
-    margin: 0 auto 24px auto; background: #fcfdfe;
-    position: relative; overflow: hidden; page-break-after: always;
-    display: flex; flex-direction: column;
-    border-top: 5px solid #1f3a5f;
-  }}
-  @media print {{ body {{ background: transparent; }} .slide {{ margin: 0; }} }}
-
-  /* 封面 (深蓝雾白克制学术风) */
-  .slide-cover {{
-    background: linear-gradient(155deg, #1f3a5f 0%, #142640 72%);
-    color: #ffffff; padding: 0.9in 1.15in; justify-content: center;
-    border-top: none; border-left: 16px solid #6e8ca8;
-  }}
-  .cover-sec {{ color: #9db4c9; font-family: "Segoe UI", sans-serif; font-size: 18px; font-weight: 600; letter-spacing: 0.6px; margin-bottom: 16px; }}
-  .cover-title {{ font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 44px; font-weight: 800; line-height: 1.2; margin-bottom: 16px; color: #ffffff; }}
-  .cover-sub {{ font-size: 22px; color: #dce6ee; margin-bottom: 26px; line-height: 1.45; }}
-  .cover-rule {{ height: 1.5px; width: 100%; background: rgba(220, 230, 238, 0.4); margin-bottom: 22px; }}
-  .cover-meta {{ list-style: none; padding: 0; margin: 0 0 26px 0; }}
-  .cover-meta li {{ font-size: 16.5px; color: #cbd8e6; margin-bottom: 8px; line-height: 1.45; }}
-  .cover-meta li::before {{ content: "—  "; color: #6e8ca8; }}
-  .cover-repo {{
-    background: rgba(255,255,255,0.06); border: 1px solid #6e8ca8;
-    padding: 11px 18px; font-size: 15.5px; color: #dce6ee;
-  }}
-  .cover-repo a {{ color: #ffffff; font-family: Consolas, monospace; font-weight: 700; text-decoration: underline; margin-left: 8px; }}
-
-  /* 顶部克制眉栏 + 论断主标题 */
-  .top-meta {{
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 14px 0.78in 8px 0.78in; border-bottom: 1px solid #dce6ee;
-    font-size: 13.5px;
-  }}
-  .top-left {{ color: #6e8ca8; font-family: "Segoe UI", sans-serif; font-weight: 500; }}
-  .top-right {{ color: #1f3a5f; font-weight: 700; }}
-
-  .hdr-title-zone {{ padding: 12px 0.78in 6px 0.78in; }}
-  .sl-title {{ font-family: "Microsoft YaHei", sans-serif; font-size: 25.5px; font-weight: 800; color: #1f3a5f; margin: 0 0 4px 0; line-height: 1.25; }}
-  .sl-sub {{ font-size: 15px; color: #4a5d73; margin: 0; }}
-
-  .sl-body {{ flex: 1; padding: 8px 0.78in; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }}
-  .sl-foot {{
-    height: 36px; border-top: 1px solid #dce6ee; margin: 0 0.78in;
-    display: flex; justify-content: space-between; align-items: center;
-    font-family: "Segoe UI", sans-serif; font-size: 12px; color: #6e8ca8;
-  }}
-  .sl-foot a {{ color: #6e8ca8; text-decoration: none; }}
-
-  /* 底部克制总结条（零 Emoji） */
-  .callout {{
-    margin: 2px 0.78in 8px 0.78in; background: #f5f8fb;
-    border: 1px solid #dce6ee; border-left: 4px solid #6e8ca8;
-    padding: 9px 16px; font-size: 14.2px; color: #1f3a5f; font-weight: 600;
-  }}
-  .callout a {{ color: #1f3a5f; font-family: Consolas, monospace; text-decoration: underline; margin-left: 8px; }}
-
-  /* 编辑风哑光面板 (左细线 + 纸白底) */
-  .cards-col {{ display: flex; flex-direction: column; gap: 12px; height: 100%; }}
-  .cards-grid2 {{ display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; height: 100%; }}
-  .slab {{
-    background: #f5f8fb; border: 1px solid #dce6ee; border-left: 4px solid #1f3a5f;
-    padding: 13px 18px; display: flex; flex-direction: column; justify-content: center;
-    flex: 1; overflow: hidden;
-  }}
-  .slab.sec {{ border-left-color: #6e8ca8; }}
-  .slab-t {{ font-family: "Microsoft YaHei", sans-serif; font-size: 16px; font-weight: 700; color: #1f3a5f; margin-bottom: 5px; }}
-  .slab-b {{ font-size: 14.5px; color: #182940; line-height: 1.52; }}
-  .slab-b.compact {{ font-size: 13.6px; line-height: 1.46; }}
-  .en-quote {{ font-style: italic; color: #3a506b; background: #eaf0f6; padding: 1px 4px; }}
-
-  /* 图文分栏 */
-  .split-wrap {{ display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 18px; height: 100%; align-items: stretch; }}
-  .img-panel {{
-    background: #ffffff; border: 1px solid #dce6ee; padding: 10px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
-  }}
-  .img-panel img {{ max-width: 100%; max-height: 4.95in; object-fit: contain; }}
-  .img-cap {{ font-size: 12.2px; color: #4a5d73; margin-top: 6px; text-align: center; }}
-
-  /* 上大图下两栏 */
-  .fullimg-wrap {{ display: flex; flex-direction: column; gap: 10px; height: 100%; }}
-  .fullimg-box {{
-    background: #ffffff; border: 1px solid #dce6ee; padding: 8px; height: 4.35in;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-  }}
-  .fullimg-box img {{ max-width: 100%; max-height: 3.85in; object-fit: contain; }}
-  .fullimg-pts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; }}
-
-  /* booktabs 三线表 */
-  .tbl-book {{ width: 100%; border-collapse: collapse; font-size: 13.8px; border-top: 2px solid #1f3a5f; border-bottom: 2px solid #1f3a5f; }}
-  .tbl-book th {{
-    background: #eef3f7; color: #1f3a5f; font-family: "Microsoft YaHei", sans-serif;
-    font-weight: 700; padding: 10px 12px; text-align: left; border-bottom: 1.2px solid #1f3a5f;
-  }}
-  .tbl-book td {{ padding: 9.5px 12px; border-bottom: 0.6px solid #dce6ee; color: #182940; line-height: 1.44; }}
-  .tbl-book tr:nth-child(even) td {{ background: #f8fafc; }}
-  .tbl-book td:first-child {{ font-weight: 700; color: #1f3a5f; }}
-
-  /* 目录 2×3 网格 */
-  .toc-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 18px; height: 100%; padding: 10px 0; }}
-
-  /* 代码对比 */
-  .code-wrap {{ display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 16px; height: 100%; }}
-  .code-box {{
-    background: #f6f8fa; color: #182940; border: 1px solid #dce6ee; border-top: 2.5px solid #1f3a5f;
-    padding: 14px 16px; font-family: Consolas, "Courier New", monospace;
-    font-size: 13px; line-height: 1.48; white-space: pre-wrap; overflow: hidden; margin: 0;
-  }}
-</style>
-</head>
-<body>
-"""]
-
+    # 目录抽屉索引项
+    drawer_items = []
     for s in SLIDES:
+        drawer_items.append(
+            f'<button class="drawer-item" type="button" onclick="goSlide({s["id"] - 1})">'
+            f'<span class="drawer-num">{s["id"]:02d}</span>'
+            f'<span class="drawer-title">{html.escape(clean_text(s["title"]))}</span>'
+            f'</button>'
+        )
+
+    slides_html = []
+    for idx_s, s in enumerate(SLIDES):
         st = s.get("type", "cards")
+        active_cls = " is-active" if idx_s == 0 else ""
         if st == "cover":
             meta_li = "".join([f"<li>{html.escape(clean_text(m))}</li>" for m in s.get("meta", [])])
             repo_h = ""
             if s.get("repo_url"):
                 u = html.escape(s["repo_url"])
-                repo_h = f"<div class='cover-repo'>GitHub Repository (Code, Report &amp; Learning Guide): <a href='{u}'>{u}</a></div>"
-            parts.append(f"""
-<div class="slide slide-cover">
+                repo_h = f"<div class='cover-repo'>GitHub Repository (Code, Report &amp; Learning Guide): <a href='{u}' target='_blank' rel='noopener'>{u}</a></div>"
+            slides_html.append(f"""
+<section class="slide slide-cover{active_cls}" data-slide="{idx_s}">
   <div class="cover-sec">{html.escape(s['section'])}</div>
-  <div class="cover-title">{html.escape(clean_text(s['title']))}</div>
+  <h1 class="cover-title">{html.escape(clean_text(s['title']))}</h1>
   <div class="cover-sub">{html.escape(clean_text(s['subtitle']))}</div>
   <div class="cover-rule"></div>
   <ul class="cover-meta">{meta_li}</ul>
   {repo_h}
-</div>""")
+</section>""")
         else:
             body_html = ""
             if st == "toc":
@@ -748,11 +631,11 @@ def build_html(out_html, asset_prefix="../"):
             callout_h = ""
             if s.get("callout") or s.get("repo_url"):
                 c_txt = html.escape(clean_text(s.get("callout", "")))
-                r_link = f"<a href='{html.escape(s['repo_url'])}'>{html.escape(s['repo_url'])}</a>" if s.get("repo_url") else ""
+                r_link = f"<a href='{html.escape(s['repo_url'])}' target='_blank' rel='noopener'>{html.escape(s['repo_url'])}</a>" if s.get("repo_url") else ""
                 callout_h = f"<div class='callout'>{c_txt}{r_link}</div>"
 
-            parts.append(f"""
-<div class="slide">
+            slides_html.append(f"""
+<section class="slide{active_cls}" data-slide="{idx_s}">
   <div class="top-meta">
     <span class="top-left">UCAS HIAS · Parallel Computing Final Project</span>
     <span class="top-right">{html.escape(s['section'])}</span>
@@ -764,19 +647,623 @@ def build_html(out_html, asset_prefix="../"):
   <div class="sl-body">{body_html}</div>
   {callout_h}
   <div class="sl-foot">
-    <span>ROLLER (OSDI '22) &nbsp;|&nbsp; <a href="{html.escape(REPO_URL)}">github.com/fakerUNcode/ucas-hias-parallel-computing-final</a></span>
-    <span>{s['id']} / {total}</span>
+    <span>ROLLER (OSDI '22) &nbsp;|&nbsp; <a href="{html.escape(REPO_URL)}" target="_blank" rel="noopener">github.com/fakerUNcode/ucas-hias-parallel-computing-final</a></span>
+    <span class="slide-num-tab">{s['id']:02d} / {total}</span>
   </div>
-</div>""")
+</section>""")
 
-    parts.append("</body></html>")
+    full_doc = f"""<!DOCTYPE html>
+<html lang="zh-CN" data-palette="navy">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>UCAS HIAS Parallel Computing Final Project — ROLLER (OSDI '22)</title>
+{wenkai_link}
+<script>
+(function() {{
+  try {{
+    var savedTheme = localStorage.getItem('roller_deck_theme');
+    var savedPal = localStorage.getItem('roller_deck_palette');
+    if (savedTheme === 'light' || savedTheme === 'dark') {{
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    }}
+    if (savedPal === 'navy' || savedPal === 'forest') {{
+      document.documentElement.setAttribute('data-palette', savedPal);
+    }}
+  }} catch (e) {{}}
+}})();
+</script>
+<style>
+  @page {{ size: 16in 9in; margin: 0; }}
+  * {{ box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }}
+
+  /* ===== Tone-on-Tone Option 1: Deep Navy -> Mist Blue -> Moon White (Light) ===== */
+  :root {{
+    color-scheme: light dark;
+    --tone-deep: #1F3A5F;
+    --tone-deep-dark: #142640;
+    --tone-mid: #6E8CA8;
+    --tone-light: #DCE6EE;
+
+    --bg-page: #DCE6EE;
+    --bg-grid-line: rgba(31, 58, 95, 0.06);
+    --bg-watermark: rgba(31, 58, 95, 0.045);
+
+    --surface-blur: rgba(244, 248, 251, 0.78);
+    --surface-canvas: #FCFDFE;
+    --surface-slab: #F4F7FA;
+    --surface-elevated: #FFFFFF;
+    --surface-recessed: rgba(110, 140, 168, 0.18);
+    --border-subtle: rgba(31, 58, 95, 0.14);
+
+    --shadow-card: 0 12px 32px -16px rgba(31, 58, 95, 0.20), 0 2px 6px rgba(31, 58, 95, 0.06);
+    --shadow-float: 0 18px 40px -16px rgba(31, 58, 95, 0.24), 0 2px 8px rgba(31, 58, 95, 0.08);
+    --recess-inner-shadow:
+      inset 2px 3px 8px rgba(31, 58, 95, 0.12),
+      inset -1px -1px 3px rgba(255, 255, 255, 0.72);
+
+    --text-main: #182940;
+    --text-sub: #4A5D73;
+    --text-muted: #6E8CA8;
+    --tbl-head-bg: #EBF1F6;
+    --quote-bg: #E9F0F6;
+    --code-bg: #F5F8FB;
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  }}
+
+  /* ===== Tone-on-Tone Option 2: Ink Forest -> Sage -> Milk Green (Light) ===== */
+  [data-palette="forest"] {{
+    --tone-deep: #2E463B;
+    --tone-deep-dark: #1E3028;
+    --tone-mid: #748E72;
+    --tone-light: #E6EBE0;
+
+    --bg-page: #E6EBE0;
+    --bg-grid-line: rgba(46, 70, 59, 0.06);
+    --bg-watermark: rgba(46, 70, 59, 0.045);
+
+    --surface-blur: rgba(246, 249, 243, 0.80);
+    --surface-canvas: #FCFDFB;
+    --surface-slab: #F3F6EF;
+    --surface-elevated: #FFFFFF;
+    --surface-recessed: rgba(156, 175, 136, 0.22);
+    --border-subtle: rgba(46, 70, 59, 0.15);
+
+    --shadow-card: 0 12px 32px -16px rgba(46, 70, 59, 0.18), 0 2px 6px rgba(46, 70, 59, 0.06);
+    --shadow-float: 0 18px 40px -16px rgba(46, 70, 59, 0.22), 0 2px 8px rgba(46, 70, 59, 0.08);
+    --recess-inner-shadow:
+      inset 2px 3px 8px rgba(46, 70, 59, 0.12),
+      inset -1px -1px 3px rgba(255, 255, 255, 0.72);
+
+    --text-main: #1F3028;
+    --text-sub: #475E52;
+    --text-muted: #6C8272;
+    --tbl-head-bg: #EBF0E6;
+    --quote-bg: #EBF0E6;
+    --code-bg: #F4F7F0;
+  }}
+
+  /* ===== Automatic Dark Mode + Explicit [data-theme="dark"] ===== */
+  @media (prefers-color-scheme: dark) {{
+    :root:not([data-theme="light"]) {{
+      --tone-deep: #DCE6EE;
+      --tone-deep-dark: #111D2D;
+      --tone-mid: #7FA0BE;
+      --tone-light: #263A54;
+      --bg-page: #101A28;
+      --bg-grid-line: rgba(220, 230, 238, 0.05);
+      --bg-watermark: rgba(220, 230, 238, 0.035);
+      --surface-blur: rgba(20, 34, 52, 0.78);
+      --surface-canvas: #162436;
+      --surface-slab: #1D2E44;
+      --surface-elevated: #22354E;
+      --surface-recessed: rgba(9, 15, 24, 0.62);
+      --border-subtle: rgba(220, 230, 238, 0.14);
+      --shadow-card: 0 14px 34px -14px rgba(0, 0, 0, 0.54);
+      --shadow-float: 0 18px 42px -16px rgba(0, 0, 0, 0.65);
+      --recess-inner-shadow: inset 2px 3px 10px rgba(0, 0, 0, 0.62), inset -1px -1px 2px rgba(220, 230, 238, 0.07);
+      --text-main: #EDF2F7;
+      --text-sub: #B8C8D8;
+      --text-muted: #8AA2BA;
+      --tbl-head-bg: #233750;
+      --quote-bg: #243952;
+      --code-bg: #121E2D;
+    }}
+  }}
+  [data-theme="dark"] {{
+    --tone-deep: #DCE6EE;
+    --tone-deep-dark: #111D2D;
+    --tone-mid: #7FA0BE;
+    --tone-light: #263A54;
+    --bg-page: #101A28;
+    --bg-grid-line: rgba(220, 230, 238, 0.05);
+    --bg-watermark: rgba(220, 230, 238, 0.035);
+    --surface-blur: rgba(20, 34, 52, 0.78);
+    --surface-canvas: #162436;
+    --surface-slab: #1D2E44;
+    --surface-elevated: #22354E;
+    --surface-recessed: rgba(9, 15, 24, 0.62);
+    --border-subtle: rgba(220, 230, 238, 0.14);
+    --shadow-card: 0 14px 34px -14px rgba(0, 0, 0, 0.54);
+    --shadow-float: 0 18px 42px -16px rgba(0, 0, 0, 0.65);
+    --recess-inner-shadow: inset 2px 3px 10px rgba(0, 0, 0, 0.62), inset -1px -1px 2px rgba(220, 230, 238, 0.07);
+    --text-main: #EDF2F7;
+    --text-sub: #B8C8D8;
+    --text-muted: #8AA2BA;
+    --tbl-head-bg: #233750;
+    --quote-bg: #243952;
+    --code-bg: #121E2D;
+  }}
+  [data-theme="dark"][data-palette="forest"] {{
+    --tone-deep: #E6EBE0;
+    --tone-deep-dark: #15221C;
+    --tone-mid: #9CAF88;
+    --tone-light: #2B4035;
+    --bg-page: #111B16;
+    --surface-blur: rgba(22, 35, 29, 0.80);
+    --surface-canvas: #182720;
+    --surface-slab: #20332A;
+    --surface-elevated: #273E33;
+    --border-subtle: rgba(230, 235, 224, 0.14);
+    --text-main: #EFF3EB;
+    --text-sub: #C1CEBC;
+    --text-muted: #93A893;
+    --tbl-head-bg: #273D32;
+    --quote-bg: #284034;
+    --code-bg: #13201A;
+  }}
+
+  body {{
+    margin: 0; padding: 0;
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    font-family: "LXGW WenKai Screen", "LXGW WenKai", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }}
+
+  /* Depth Plane: 64px coordinate grid + matte SVG grain + quiet watermark (NO Liquid Glass) */
+  .depth-plane {{
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }}
+  .matte-grain-svg {{
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0;
+    pointer-events: none; opacity: 0.045;
+  }}
+  .depth-watermark {{
+    position: fixed; right: 32px; bottom: 88px; z-index: 0; pointer-events: none;
+    font-family: Consolas, monospace; font-size: 64px; font-weight: 800;
+    letter-spacing: 6px; color: var(--bg-watermark); user-select: none;
+  }}
+
+  /* Presentation Stage (Screen interactive mode) */
+  .deck-stage {{
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 28px 24px 96px 24px;
+  }}
+  body.overview-mode .deck-stage {{
+    justify-content: flex-start; gap: 28px;
+  }}
+
+  /* Slide Surface: Tactile Matte Slab (16:9 aspect) */
+  .slide {{
+    width: min(94vw, 1340px);
+    aspect-ratio: 16 / 9;
+    background: var(--surface-canvas);
+    border: 1px solid var(--border-subtle);
+    border-top: 5px solid var(--tone-deep);
+    box-shadow: var(--shadow-card);
+    position: relative; overflow: hidden;
+    display: none; flex-direction: column;
+  }}
+  .slide.is-active,
+  body.overview-mode .slide {{
+    display: flex;
+  }}
+
+  /* Cover Slide (Deep Tone-on-Tone) */
+  .slide-cover {{
+    background: linear-gradient(155deg, var(--tone-deep) 0%, var(--tone-deep-dark) 75%);
+    color: #FFFFFF;
+    padding: 5.5% 7.2%;
+    justify-content: center;
+    border-top: none;
+    border-left: 14px solid var(--tone-mid);
+  }}
+  [data-theme="dark"] .slide-cover {{
+    background: linear-gradient(155deg, #1F3A5F 0%, #101C2C 75%);
+  }}
+  [data-theme="dark"][data-palette="forest"] .slide-cover {{
+    background: linear-gradient(155deg, #2E463B 0%, #15221C 75%);
+  }}
+  .cover-sec {{ color: #B4C7D9; font-family: "Segoe UI", sans-serif; font-size: 16px; font-weight: 600; letter-spacing: 0.6px; margin-bottom: 14px; }}
+  .cover-title {{ font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: clamp(26px, 2.9vw, 42px); font-weight: 800; line-height: 1.2; margin: 0 0 14px 0; color: #FFFFFF; }}
+  .cover-sub {{ font-size: clamp(15px, 1.45vw, 21px); color: #DCE6EE; margin-bottom: 22px; line-height: 1.45; }}
+  .cover-rule {{ height: 1.5px; width: 100%; background: rgba(220, 230, 238, 0.36); margin-bottom: 18px; }}
+  .cover-meta {{ list-style: none; padding: 0; margin: 0 0 22px 0; }}
+  .cover-meta li {{ font-size: clamp(12.5px, 1.1vw, 15.5px); color: #CFDCE8; margin-bottom: 7px; line-height: 1.42; }}
+  .cover-meta li::before {{ content: "—  "; color: #90ABC4; }}
+  .cover-repo {{
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(220, 230, 238, 0.34);
+    padding: 10px 16px; font-size: 14px; color: #DCE6EE;
+  }}
+  .cover-repo a {{ color: #FFFFFF; font-family: Consolas, monospace; font-weight: 700; text-decoration: underline; margin-left: 8px; }}
+
+  /* Standard Editorial Slide Chrome */
+  .top-meta {{
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 4.8% 7px 4.8%; border-bottom: 1px solid var(--border-subtle);
+    font-size: 12.5px;
+  }}
+  .top-left {{ color: var(--text-muted); font-family: "Segoe UI", sans-serif; font-weight: 500; }}
+  .top-right {{ color: var(--tone-deep); font-weight: 700; }}
+
+  .hdr-title-zone {{ padding: 10px 4.8% 5px 4.8%; }}
+  .sl-title {{ font-family: "Microsoft YaHei", sans-serif; font-size: clamp(18px, 1.75vw, 24px); font-weight: 800; color: var(--tone-deep); margin: 0 0 3px 0; line-height: 1.25; }}
+  .sl-sub {{ font-size: clamp(12px, 1.0vw, 14.5px); color: var(--text-sub); margin: 0; }}
+
+  .sl-body {{ flex: 1; padding: 6px 4.8%; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }}
+  .sl-foot {{
+    height: 34px; border-top: 1px solid var(--border-subtle); margin: 0 4.8%;
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: "Segoe UI", sans-serif; font-size: 11.5px; color: var(--text-muted);
+  }}
+  .sl-foot a {{ color: var(--text-muted); text-decoration: none; }}
+  .slide-num-tab {{ font-variant-numeric: tabular-nums; font-weight: 700; }}
+
+  .callout {{
+    margin: 2px 4.8% 7px 4.8%; background: var(--surface-slab);
+    border: 1px solid var(--border-subtle); border-left: 4px solid var(--tone-mid);
+    padding: 8px 14px; font-size: 13.2px; color: var(--tone-deep); font-weight: 600;
+  }}
+  .callout a {{ color: var(--tone-deep); font-family: Consolas, monospace; text-decoration: underline; margin-left: 8px; }}
+
+  /* Matte Content Slabs */
+  .cards-col {{ display: flex; flex-direction: column; gap: 10px; height: 100%; }}
+  .cards-grid2 {{ display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; height: 100%; }}
+  .slab {{
+    background: var(--surface-slab); border: 1px solid var(--border-subtle); border-left: 4px solid var(--tone-deep);
+    padding: 11px 16px; display: flex; flex-direction: column; justify-content: center;
+    flex: 1; overflow: hidden;
+  }}
+  .slab.sec {{ border-left-color: var(--tone-mid); }}
+  .slab-t {{ font-family: "Microsoft YaHei", sans-serif; font-size: 15px; font-weight: 700; color: var(--tone-deep); margin-bottom: 4px; }}
+  .slab-b {{ font-size: 13.5px; color: var(--text-main); line-height: 1.5; }}
+  .slab-b.compact {{ font-size: 12.6px; line-height: 1.44; }}
+  .en-quote {{ font-style: italic; color: var(--text-sub); background: var(--quote-bg); padding: 1px 4px; }}
+
+  .split-wrap {{ display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 16px; height: 100%; align-items: stretch; }}
+  .img-panel {{
+    background: #FFFFFF; border: 1px solid var(--border-subtle); padding: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+  }}
+  .img-panel img {{ max-width: 100%; max-height: 86%; object-fit: contain; }}
+  .img-cap {{ font-size: 11.5px; color: #4A5D73; margin-top: 5px; text-align: center; }}
+
+  .fullimg-wrap {{ display: flex; flex-direction: column; gap: 9px; height: 100%; }}
+  .fullimg-box {{
+    background: #FFFFFF; border: 1px solid var(--border-subtle); padding: 7px; height: 64%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+  }}
+  .fullimg-box img {{ max-width: 100%; max-height: 88%; object-fit: contain; }}
+  .fullimg-pts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }}
+
+  .tbl-book {{ width: 100%; border-collapse: collapse; font-size: 13px; border-top: 2px solid var(--tone-deep); border-bottom: 2px solid var(--tone-deep); }}
+  .tbl-book th {{ background: var(--tbl-head-bg); color: var(--tone-deep); font-family: "Microsoft YaHei", sans-serif; font-weight: 700; padding: 9px 10px; text-align: left; border-bottom: 1.2px solid var(--tone-deep); }}
+  .tbl-book td {{ padding: 8.5px 10px; border-bottom: 0.6px solid var(--border-subtle); color: var(--text-main); line-height: 1.42; }}
+  .tbl-book tr:nth-child(even) td {{ background: var(--surface-slab); }}
+  .tbl-book td:first-child {{ font-weight: 700; color: var(--tone-deep); }}
+
+  .toc-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 14px; height: 100%; padding: 8px 0; }}
+  .code-wrap {{ display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 14px; height: 100%; }}
+  .code-box {{
+    background: var(--code-bg); color: var(--text-main); border: 1px solid var(--border-subtle); border-top: 2.5px solid var(--tone-deep);
+    padding: 12px 14px; font-family: Consolas, monospace; font-size: 12.2px; line-height: 1.46; white-space: pre-wrap; overflow: hidden; margin: 0;
+  }}
+
+  /* ===== Gaussian Blur Floating Control Dock + Recessed Milled Controls ===== */
+  .control-dock {{
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 30; display: flex; align-items: center; gap: 9px;
+    padding: 7px 13px; border-radius: 15px;
+    background: var(--surface-blur);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-float);
+    max-width: 96vw; flex-wrap: nowrap; justify-content: center;
+  }}
+  @media (max-width: 980px) {{
+    .control-dock {{ flex-wrap: wrap; }}
+  }}
+  .dock-btn {{
+    border: 1px solid var(--border-subtle); background: var(--surface-elevated);
+    color: var(--text-main); border-radius: 9px; padding: 5px 10px;
+    font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    transition: transform 0.16s var(--ease-spring), box-shadow 0.16s ease;
+  }}
+  .dock-btn:hover {{ transform: translateY(-1.5px); }}
+  .dock-btn:active {{ transform: translateY(1px) scale(0.98); box-shadow: var(--recess-inner-shadow); }}
+  .dock-counter {{
+    font-family: Consolas, monospace; font-variant-numeric: tabular-nums;
+    font-size: 12px; font-weight: 700; color: var(--tone-deep); min-width: 54px; text-align: center;
+  }}
+
+  /* Milled Recessed Track (Negative Depth) */
+  .recessed-track {{
+    width: 108px; height: 9px; border-radius: 99px;
+    background: var(--surface-recessed);
+    box-shadow: var(--recess-inner-shadow);
+    cursor: pointer; position: relative; overflow: hidden;
+  }}
+  .recessed-fill {{
+    height: 100%; width: 3%; background: var(--tone-deep);
+    border-radius: 99px; transition: width 0.22s ease;
+  }}
+  .segmented-well {{
+    display: inline-flex; padding: 3px; border-radius: 11px; gap: 3px;
+    background: var(--surface-recessed);
+    box-shadow: var(--recess-inner-shadow);
+  }}
+  .seg-btn {{
+    border: none; background: transparent; color: var(--text-sub);
+    font-size: 11.8px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+    cursor: pointer; transition: background 0.16s ease, color 0.16s ease;
+  }}
+  .seg-btn.active {{
+    background: var(--surface-elevated); color: var(--tone-deep);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }}
+
+  /* Gaussian Blur Slide Directory Drawer */
+  .slide-drawer {{
+    position: fixed; top: 18px; right: 18px; bottom: 82px; width: 340px; max-width: 90vw;
+    z-index: 40; border-radius: 16px; padding: 14px;
+    background: var(--surface-blur);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-float);
+    display: none; flex-direction: column; gap: 8px;
+  }}
+  .slide-drawer.open {{ display: flex; }}
+  .drawer-head {{
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle);
+    font-weight: 700; font-size: 13.5px; color: var(--tone-deep);
+  }}
+  .drawer-list {{ overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }}
+  .drawer-item {{
+    display: flex; align-items: center; gap: 8px; text-align: left;
+    border: 1px solid transparent; background: transparent; color: var(--text-main);
+    padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  }}
+  .drawer-item:hover {{ background: var(--surface-slab); border-color: var(--border-subtle); }}
+  .drawer-num {{ font-family: Consolas, monospace; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--tone-mid); min-width: 22px; }}
+  .drawer-title {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+
+  @media (prefers-reduced-motion: reduce) {{
+    *, *::before, *::after {{ transition: none !important; animation: none !important; }}
+  }}
+
+  /* ===== Print / PDF Export: Exact 16in × 9in Clean Light Academic Canvas ===== */
+  @media print {{
+    .depth-plane, .matte-grain-svg, .depth-watermark, .control-dock, .slide-drawer {{ display: none !important; }}
+    body {{ background: #FFFFFF !important; }}
+    .deck-stage {{ display: block; padding: 0; min-height: auto; }}
+    .slide {{
+      display: flex !important;
+      width: 16in !important; height: 9in !important; max-width: 16in !important; max-height: 9in !important;
+      aspect-ratio: auto !important; margin: 0 !important; box-shadow: none !important;
+      border-left: none; border-right: none; border-bottom: none;
+      page-break-after: always;
+    }}
+    .slide-cover {{ border-left: 16px solid var(--tone-mid) !important; }}
+  }}
+</style>
+</head>
+<body>
+  <!-- Layered Depth Plane + Procedural SVG Matte Paper Grain -->
+  <div class="depth-plane" aria-hidden="true"></div>
+  <svg class="matte-grain-svg" viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">
+    <filter id="matteNoise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/>
+    </filter>
+    <rect width="200" height="200" filter="url(#matteNoise)"/>
+  </svg>
+  <div class="depth-watermark" aria-hidden="true">ROLLER · OSDI '22</div>
+
+  <main class="deck-stage" id="deckStage">
+    {''.join(slides_html)}
+  </main>
+
+  <!-- Floating Gaussian Blur Presentation Dock -->
+  <nav class="control-dock" aria-label="幻灯片演示控制栏">
+    <button class="dock-btn" type="button" onclick="prevSlide()">上一页</button>
+    <span class="dock-counter" id="slideCounter">01 / {total}</span>
+    <div class="recessed-track" id="progressTrack" onclick="jumpByTrack(event)" title="点击进度条跳转页面">
+      <div class="recessed-fill" id="progressFill"></div>
+    </div>
+    <button class="dock-btn" type="button" onclick="nextSlide()">下一页</button>
+
+    <div class="segmented-well" role="group" aria-label="视图模式">
+      <button class="seg-btn active" id="btnModeSlide" type="button" onclick="setViewMode('slide')">演示</button>
+      <button class="seg-btn" id="btnModeOverview" type="button" onclick="setViewMode('overview')">总览</button>
+    </div>
+
+    <div class="segmented-well" role="group" aria-label="同色系主题">
+      <button class="seg-btn active" id="btnPalNavy" type="button" onclick="setPalette('navy')">深蓝雾白</button>
+      <button class="seg-btn" id="btnPalForest" type="button" onclick="setPalette('forest')">墨绿奶绿</button>
+    </div>
+
+    <div class="segmented-well" role="group" aria-label="明暗模式">
+      <button class="seg-btn active" id="btnThemeLight" type="button" onclick="setTheme('light')">浅色</button>
+      <button class="seg-btn" id="btnThemeDark" type="button" onclick="setTheme('dark')">深色</button>
+    </div>
+
+    <button class="dock-btn" type="button" onclick="toggleDrawer()">目录</button>
+  </nav>
+
+  <!-- Slide Directory Drawer -->
+  <aside class="slide-drawer" id="slideDrawer" aria-label="幻灯片目录">
+    <div class="drawer-head">
+      <span>目录索引（共 {total} 页）</span>
+      <button class="dock-btn" type="button" onclick="toggleDrawer()">关闭</button>
+    </div>
+    <div class="drawer-list">
+      {''.join(drawer_items)}
+    </div>
+  </aside>
+
+<script>
+var currentIdx = 0;
+var totalSlides = {total};
+var slidesList = document.querySelectorAll('.slide');
+
+function pad2(n) {{
+  return n < 10 ? '0' + n : String(n);
+}}
+
+function renderSlideState() {{
+  for (var i = 0; i < slidesList.length; i++) {{
+    if (i === currentIdx) {{
+      slidesList[i].classList.add('is-active');
+    }} else {{
+      slidesList[i].classList.remove('is-active');
+    }}
+  }}
+  var counterEl = document.getElementById('slideCounter');
+  if (counterEl) {{
+    counterEl.textContent = pad2(currentIdx + 1) + ' / ' + totalSlides;
+  }}
+  var fillEl = document.getElementById('progressFill');
+  if (fillEl) {{
+    fillEl.style.width = (((currentIdx + 1) / totalSlides) * 100).toFixed(2) + '%';
+  }}
+}}
+
+function goSlide(idx) {{
+  var clamped = Math.max(0, Math.min(totalSlides - 1, idx));
+  currentIdx = clamped;
+  renderSlideState();
+  var drawer = document.getElementById('slideDrawer');
+  if (drawer) drawer.classList.remove('open');
+  if (document.body.classList.contains('overview-mode') && slidesList[currentIdx]) {{
+    slidesList[currentIdx].scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+  }}
+}}
+
+function nextSlide() {{
+  goSlide(currentIdx + 1);
+}}
+
+function prevSlide() {{
+  goSlide(currentIdx - 1);
+}}
+
+function jumpByTrack(evt) {{
+  var track = document.getElementById('progressTrack');
+  if (!track) return;
+  var rect = track.getBoundingClientRect();
+  var ratio = Math.max(0, Math.min(1, (evt.clientX - rect.left) / Math.max(rect.width, 1)));
+  goSlide(Math.floor(ratio * totalSlides));
+}}
+
+function setViewMode(mode) {{
+  var btnSlide = document.getElementById('btnModeSlide');
+  var btnOver = document.getElementById('btnModeOverview');
+  if (mode === 'overview') {{
+    document.body.classList.add('overview-mode');
+    if (btnSlide) btnSlide.classList.remove('active');
+    if (btnOver) btnOver.classList.add('active');
+  }} else {{
+    document.body.classList.remove('overview-mode');
+    if (btnSlide) btnSlide.classList.add('active');
+    if (btnOver) btnOver.classList.remove('active');
+    window.scrollTo(0, 0);
+  }}
+}}
+
+function setPalette(pal) {{
+  document.documentElement.setAttribute('data-palette', pal);
+  try {{ localStorage.setItem('roller_deck_palette', pal); }} catch (e) {{}}
+  var bN = document.getElementById('btnPalNavy');
+  var bF = document.getElementById('btnPalForest');
+  if (bN) bN.classList.toggle('active', pal === 'navy');
+  if (bF) bF.classList.toggle('active', pal === 'forest');
+}}
+
+function setTheme(theme) {{
+  document.documentElement.setAttribute('data-theme', theme);
+  try {{ localStorage.setItem('roller_deck_theme', theme); }} catch (e) {{}}
+  var bL = document.getElementById('btnThemeLight');
+  var bD = document.getElementById('btnThemeDark');
+  if (bL) bL.classList.toggle('active', theme === 'light');
+  if (bD) bD.classList.toggle('active', theme === 'dark');
+}}
+
+function toggleDrawer() {{
+  var d = document.getElementById('slideDrawer');
+  if (d) d.classList.toggle('open');
+}}
+
+document.addEventListener('keydown', function(e) {{
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {{
+    if (!document.body.classList.contains('overview-mode')) {{
+      e.preventDefault();
+      nextSlide();
+    }}
+  }} else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {{
+    if (!document.body.classList.contains('overview-mode')) {{
+      e.preventDefault();
+      prevSlide();
+    }}
+  }} else if (e.key === 'Home') {{
+    goSlide(0);
+  }} else if (e.key === 'End') {{
+    goSlide(totalSlides - 1);
+  }} else if (e.key === 'Escape') {{
+    var d = document.getElementById('slideDrawer');
+    if (d) d.classList.remove('open');
+  }}
+}});
+
+(function initThemeSync() {{
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var currentAttr = document.documentElement.getAttribute('data-theme');
+  var initialTheme = currentAttr ? currentAttr : (mq.matches ? 'dark' : 'light');
+  setTheme(initialTheme);
+  var initialPal = document.documentElement.getAttribute('data-palette') || 'navy';
+  setPalette(initialPal);
+  mq.addEventListener('change', function(ev) {{
+    try {{
+      if (!localStorage.getItem('roller_deck_theme')) {{
+        setTheme(ev.matches ? 'dark' : 'light');
+      }}
+    }} catch (e) {{}}
+  }});
+  renderSlideState();
+}})();
+</script>
+</body>
+</html>
+"""
     with open(out_html, "w", encoding="utf-8") as f:
-        f.write("\n".join(parts))
-    print(f"HTML 保存成功: {out_html} ({os.path.getsize(out_html):,} bytes)")
+        f.write(full_doc)
+    print(f"HTML 交互演示保存成功: {out_html} ({os.path.getsize(out_html):,} bytes)")
 
 
 def export_pdf(html_path, pdf_path):
-    print(f"正在导出 36 页学术风 PDF 幻灯片: {pdf_path} ...")
+    print(f"正在导出 36 页高清 PDF: {pdf_path} ...")
     abs_html = os.path.abspath(html_path).replace("\\", "/")
     abs_pdf = os.path.abspath(pdf_path)
     cmd = [
@@ -796,13 +1283,17 @@ def export_pdf(html_path, pdf_path):
 
 
 def build_all_presentations():
-    pptx_path = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pptx")
-    html_path = os.path.join(BUILD_DIR, "UCAS_HIAS_ROLLER_Presentation.html")
-    pdf_path  = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pdf")
+    pptx_path       = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pptx")
+    deliver_html    = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.html")
+    print_html_tmp  = os.path.join(BUILD_DIR, "UCAS_HIAS_ROLLER_Presentation_print.html")
+    pdf_path        = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pdf")
 
     build_pptx(pptx_path)
-    build_html(html_path, asset_prefix="../")
-    export_pdf(html_path, pdf_path)
+    # 交付版交互 HTML（无本机绝对路径依赖，全平台离线打开即用）
+    build_interactive_html(deliver_html, asset_prefix="../", embed_local_wenkai=False)
+    # 本地打印用 HTML（挂载本地缓存的霞鹜文楷 WOFF2 以嵌入 PDF）
+    build_interactive_html(print_html_tmp, asset_prefix="../", embed_local_wenkai=True)
+    export_pdf(print_html_tmp, pdf_path)
 
 
 if __name__ == "__main__":
