@@ -4,9 +4,9 @@ scripts/build_presentation.py
 遵循项目 DESIGN.md（VoltAgent/awesome-design-md: Google Gemini 暖米白 + 柔天蓝微光 + 悬浮药丸
 × 学术出版风 × Linear 发丝线精度 + 高斯模糊悬浮控制栏，严禁液态玻璃）：
 输出：
-1. deliverables/UCAS_HIAS_ROLLER_Presentation.html  (58 页离线自包含交互式演示文稿，通过 audit-html)
-2. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf   (58 页高清 PDF，本地霞鹜文楷嵌入)
-3. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx  (58 页原生可编辑逐节精读 PPTX)
+1. deliverables/UCAS_HIAS_ROLLER_Presentation.html  (60 页离线自包含交互式演示文稿，通过 audit-html)
+2. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf   (60 页高清 PDF，本地霞鹜文楷嵌入)
+3. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx  (60 页原生可编辑逐节精读 PPTX)
 """
 
 import os
@@ -212,6 +212,41 @@ def _draw_callout(slide, callout_text, repo_url=None):
         r2.font.underline = True
         r2.font.color.rgb = C_DEEP
         r2.hyperlink.address = repo_url
+
+
+def _draw_excerpt_box(slide, x, y, w, h, tag, excerpt_text):
+    """在原生 PPTX 中绘制与 HTML 一致的 Gemini 柔和壳底原文摘录块"""
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h)
+    box.adjustments[0] = 0.08
+    box.fill.solid()
+    box.fill.fore_color.rgb = C_SHELL
+    box.line.color.rgb = C_WASH
+    box.line.width = Pt(0.75)
+
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x + Inches(0.06), y + Inches(0.08), Inches(0.045), h - Inches(0.16))
+    bar.fill.solid()
+    bar.fill.fore_color.rgb = C_BLUE
+    bar.line.fill.background()
+
+    tb = slide.shapes.add_textbox(x + Inches(0.18), y + Inches(0.05), w - Inches(0.28), h - Inches(0.10))
+    tf = tb.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p0 = tf.paragraphs[0]
+    p0.space_after = Pt(2)
+    rt = p0.add_run()
+    rt.text = tag or "ORIGINAL PAPER EXCERPT"
+    rt.font.name = "Consolas"
+    rt.font.size = Pt(7.8)
+    rt.font.bold = True
+    rt.font.color.rgb = C_DEEP
+
+    p1 = tf.add_paragraph()
+    p1.text = "“" + clean_text(excerpt_text) + "”"
+    p1.font.name = "Segoe UI"
+    p1.font.size = Pt(8.6 if len(excerpt_text) > 220 else 9.0)
+    p1.font.italic = True
+    p1.font.color.rgb = C_SUB
 
 
 def _draw_hairline_card(slide, x, y, w, h, title, body, idx=None, font_sz=10.0, highlight=False):
@@ -465,32 +500,47 @@ def build_pptx(out_pptx):
             _draw_header(slide, s["section"], s["title"], s.get("subtitle", ""))
             points = s.get("points", [])
             callout = s.get("callout", "")
-            top_y = Inches(1.62)
-            avail_h = Inches(4.64) if callout else Inches(5.20)
-            n = max(len(points), 1)
-            gap = Inches(0.12)
-            card_h = (avail_h - gap * (n - 1)) / n
-            for i, pt in enumerate(points):
-                cy = top_y + i * (card_h + gap)
-                _draw_hairline_card(slide, Inches(0.62), cy, Inches(6.16), card_h,
-                                    pt["subtitle"], pt["body"], idx=i + 1,
-                                    font_sz=9.4 if n >= 3 else 10.2, highlight=(i == 0))
+            excerpt = s.get("excerpt", "")
+            excerpt_tag = s.get("excerpt_tag", "ORIGINAL TEXT · OSDI '22")
+            top_y = Inches(1.60)
+            avail_h = Inches(4.68) if callout else Inches(5.22)
+            left_w = Inches(6.62)
+            right_x = Inches(7.44)
+            right_w = Inches(5.27)
 
-            img_panel = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(7.00), top_y, Inches(5.71), avail_h)
+            cur_y = top_y
+            rem_h = avail_h
+            if excerpt:
+                ex_h = Inches(1.08) if len(excerpt) <= 210 else Inches(1.24)
+                _draw_excerpt_box(slide, Inches(0.62), cur_y, left_w, ex_h, excerpt_tag, excerpt)
+                cur_y += ex_h + Inches(0.10)
+                rem_h -= (ex_h + Inches(0.10))
+
+            n = max(len(points), 1)
+            gap = Inches(0.10)
+            card_h = (rem_h - gap * (n - 1)) / n
+            for i, pt in enumerate(points):
+                cy = cur_y + i * (card_h + gap)
+                _draw_hairline_card(slide, Inches(0.62), cy, left_w, card_h,
+                                    pt["subtitle"], pt["body"], idx=i + 1,
+                                    font_sz=8.8 if (excerpt and n >= 3) else (9.3 if n >= 3 else 9.9),
+                                    highlight=(i == 0))
+
+            img_panel = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, right_x, top_y, right_w, avail_h)
             img_panel.adjustments[0] = 0.04
             img_panel.fill.solid()
             img_panel.fill.fore_color.rgb = C_WHITE
             img_panel.line.color.rgb = C_HAIR
             img_panel.line.width = Pt(0.8)
-            add_picture_fit(slide, s["img"], Inches(7.14), top_y + Inches(0.14), Inches(5.43), avail_h - Inches(0.68))
+            add_picture_fit(slide, s["img"], right_x + Inches(0.12), top_y + Inches(0.12), right_w - Inches(0.24), avail_h - Inches(0.64))
 
-            tb_cap = slide.shapes.add_textbox(Inches(7.08), top_y + avail_h - Inches(0.46), Inches(5.55), Inches(0.40))
+            tb_cap = slide.shapes.add_textbox(right_x + Inches(0.08), top_y + avail_h - Inches(0.46), right_w - Inches(0.16), Inches(0.40))
             tb_cap.text_frame.word_wrap = True
             pc = tb_cap.text_frame.paragraphs[0]
             pc.alignment = PP_ALIGN.CENTER
             pc.text = clean_text(s.get("img_caption", ""))
             pc.font.name = "Microsoft YaHei"
-            pc.font.size = Pt(8.6)
+            pc.font.size = Pt(8.5)
             pc.font.color.rgb = C_MUTED
 
             _draw_callout(slide, callout, s.get("repo_url"))
@@ -538,8 +588,16 @@ def build_pptx(out_pptx):
             headers = s["headers"]
             rows = s["rows"]
             n_r, n_c = len(rows) + 1, len(headers)
-            tbl_h = Inches(4.56) if s.get("callout") else Inches(5.05)
-            tbl_shape = slide.shapes.add_table(n_r, n_c, Inches(0.62), Inches(1.66), Inches(12.09), tbl_h)
+            excerpt = s.get("excerpt", "")
+            excerpt_tag = s.get("excerpt_tag", "ORIGINAL TEXT · OSDI '22")
+            top_y = Inches(1.62)
+            avail_h = Inches(4.64) if s.get("callout") else Inches(5.12)
+            if excerpt:
+                ex_h = Inches(0.88)
+                _draw_excerpt_box(slide, Inches(0.62), top_y, Inches(12.09), ex_h, excerpt_tag, excerpt)
+                top_y += ex_h + Inches(0.12)
+                avail_h -= (ex_h + Inches(0.12))
+            tbl_shape = slide.shapes.add_table(n_r, n_c, Inches(0.62), top_y, Inches(12.09), avail_h)
             tbl = tbl_shape.table
             for c_idx, h_txt in enumerate(headers):
                 cell = tbl.cell(0, c_idx)
@@ -549,7 +607,7 @@ def build_pptx(out_pptx):
                 p = cell.text_frame.paragraphs[0]
                 p.text = clean_text(h_txt)
                 p.font.name = "Microsoft YaHei"
-                p.font.size = Pt(10.0)
+                p.font.size = Pt(9.8)
                 p.font.bold = True
                 p.font.color.rgb = C_DEEP
             for r_idx, r_data in enumerate(rows):
@@ -562,7 +620,7 @@ def build_pptx(out_pptx):
                     p = cell.text_frame.paragraphs[0]
                     p.text = clean_text(val)
                     p.font.name = "Microsoft YaHei"
-                    p.font.size = Pt(9.2 if len(rows) >= 6 else 9.6)
+                    p.font.size = Pt(8.9 if len(rows) >= 6 else 9.4)
                     p.font.bold = (c_idx == 0)
                     p.font.color.rgb = C_INK if c_idx == 0 else C_SUB
             _draw_callout(slide, s.get("callout", ""), s.get("repo_url"))
@@ -605,30 +663,38 @@ def build_pptx(out_pptx):
             _draw_header(slide, s["section"], s["title"], s.get("subtitle", ""))
             points = s.get("points", [])
             callout = s.get("callout", "")
-            top_y = Inches(1.62)
-            avail_h = Inches(4.64) if (callout or s.get("repo_url")) else Inches(5.20)
+            excerpt = s.get("excerpt", "")
+            excerpt_tag = s.get("excerpt_tag", "ORIGINAL TEXT · OSDI '22")
+            top_y = Inches(1.60)
+            avail_h = Inches(4.68) if (callout or s.get("repo_url")) else Inches(5.22)
+
+            if excerpt:
+                ex_h = Inches(0.96) if len(excerpt) <= 260 else Inches(1.12)
+                _draw_excerpt_box(slide, Inches(0.62), top_y, Inches(12.09), ex_h, excerpt_tag, excerpt)
+                top_y += ex_h + Inches(0.12)
+                avail_h -= (ex_h + Inches(0.12))
 
             if len(points) == 2:
-                ch = (avail_h - Inches(0.16)) / 2
+                ch = (avail_h - Inches(0.14)) / 2
                 for i, pt in enumerate(points):
-                    cy = top_y + i * (ch + Inches(0.16))
+                    cy = top_y + i * (ch + Inches(0.14))
                     _draw_hairline_card(slide, Inches(0.62), cy, Inches(12.09), ch, pt["subtitle"], pt["body"],
-                                        idx=i + 1, font_sz=10.5, highlight=(i == 0))
+                                        idx=i + 1, font_sz=10.0 if excerpt else 10.5, highlight=(i == 0))
             elif len(points) == 3:
-                ch = (avail_h - Inches(0.24)) / 3
+                ch = (avail_h - Inches(0.20)) / 3
                 for i, pt in enumerate(points):
-                    cy = top_y + i * (ch + Inches(0.12))
+                    cy = top_y + i * (ch + Inches(0.10))
                     _draw_hairline_card(slide, Inches(0.62), cy, Inches(12.09), ch, pt["subtitle"], pt["body"],
-                                        idx=i + 1, font_sz=9.8, highlight=(i == 0))
+                                        idx=i + 1, font_sz=9.3 if excerpt else 9.8, highlight=(i == 0))
             elif len(points) >= 4:
                 cw = Inches(5.93)
-                ch = (avail_h - Inches(0.16)) / 2
+                ch = (avail_h - Inches(0.14)) / 2
                 for i, pt in enumerate(points[:4]):
                     c, r = i % 2, i // 2
                     cx = Inches(0.62) + c * Inches(6.16)
-                    cy = top_y + r * (ch + Inches(0.16))
+                    cy = top_y + r * (ch + Inches(0.14))
                     _draw_hairline_card(slide, cx, cy, cw, ch, pt["subtitle"], pt["body"],
-                                        idx=i + 1, font_sz=9.6, highlight=(i == 0))
+                                        idx=i + 1, font_sz=9.1 if excerpt else 9.6, highlight=(i == 0))
 
             _draw_callout(slide, callout, s.get("repo_url"))
             _draw_footer(slide, s["id"], total)
@@ -780,6 +846,15 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
     <span class="slide-num-tab">{sid:02d} / {total:02d}</span>
   </div>"""
 
+        excerpt = s.get("excerpt", "")
+        excerpt_tag = html.escape(clean_text(s.get("excerpt_tag", "ORIGINAL TEXT · OSDI '22")))
+        excerpt_html = (
+            f'<div class="excerpt-box">'
+            f'<div class="excerpt-tag">{excerpt_tag}</div>'
+            f'<div class="excerpt-txt">“{html.escape(clean_text(excerpt))}”</div>'
+            f'</div>'
+        ) if excerpt else ""
+
         body_html = ""
         if stype == "toc":
             items = s.get("items", [])
@@ -799,7 +874,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
 
         elif stype == "split_img":
             pts = s.get("points", [])
-            compact = " compact" if len(pts) >= 3 else ""
+            compact = " compact" if (len(pts) >= 3 or (excerpt and len(pts) >= 2)) else ""
             cards = []
             for idx, pt in enumerate(pts):
                 hi = " hi" if idx == 0 else ""
@@ -813,7 +888,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
             cap = html.escape(clean_text(s.get("img_caption", "")))
             body_html = f"""
 <div class="split-wrap">
-  <div class="cards-col">{''.join(cards)}</div>
+  <div class="cards-col">{excerpt_html}{''.join(cards)}</div>
   <div class="img-panel">
     <img src="{img_src}" alt="{cap}">
     <div class="img-cap">{cap}</div>
@@ -849,7 +924,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
             for r in s["rows"]:
                 tds = "".join(f"<td>{html.escape(clean_text(c))}</td>" for c in r)
                 trs.append(f"<tr>{tds}</tr>")
-            body_html = f'<div class="tbl-shell"><table class="tbl-book"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
+            body_html = f'{excerpt_html}<div class="tbl-shell"><table class="tbl-book"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
 
         elif stype == "code_split":
             code_txt = html.escape(s.get("code", ""))
@@ -875,7 +950,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
         else:  # cards
             pts = s.get("points", [])
             grid_cls = "cards-grid2" if len(pts) >= 4 else "cards-col"
-            compact = " compact" if len(pts) >= 3 else ""
+            compact = " compact" if (len(pts) >= 3 or (excerpt and len(pts) >= 2)) else ""
             cards = []
             for idx, pt in enumerate(pts):
                 hi = " hi" if idx == 0 else ""
@@ -885,7 +960,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
                     f'<span class="card-t">{html.escape(clean_text(pt["subtitle"]))}</span></div>'
                     f'<div class="card-b{compact}">{format_html_text(pt["body"])}</div></div>'
                 )
-            body_html = f'<div class="{grid_cls}">{"".join(cards)}</div>'
+            body_html = f'{excerpt_html}<div class="{grid_cls}">{"".join(cards)}</div>'
 
         slides_html.append(f"""
 <section class="slide" data-idx="{sid - 1}">
@@ -901,7 +976,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<title>UCAS HIAS · ROLLER (OSDI '22) 58-Slide Deep-Reading Deck</title>
+<title>UCAS HIAS · ROLLER (OSDI '22) {total}-Slide Deep-Reading Deck</title>
 {wenkai_link}
 <script>
 (function() {{
@@ -1198,31 +1273,57 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
   .callout-dot {{ display: inline-flex; align-items: center; color: var(--accent-primary); flex-shrink: 0; }}
   .callout-txt a {{ color: var(--accent-deep); font-family: Consolas, monospace; text-decoration: underline; margin-left: 8px; }}
 
+  /* First-Class Original Paper Excerpt Box (Gemini Soft Shell + Sky Hairline) */
+  .excerpt-box {{
+    background: var(--bg-shell);
+    border: 1px solid var(--accent-wash);
+    border-left: 3px solid var(--accent-primary);
+    border-radius: 10px;
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }}
+  .excerpt-tag {{
+    font-family: Consolas, monospace;
+    font-size: 10.2px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--accent-deep);
+    margin-bottom: 3px;
+    text-transform: uppercase;
+  }}
+  .excerpt-txt {{
+    font-family: Georgia, "Segoe UI", serif;
+    font-style: italic;
+    font-size: 12.1px;
+    line-height: 1.44;
+    color: var(--text-sub);
+  }}
+
   /* ===== Hairline De-Boxed Content Cards ===== */
-  .cards-col {{ display: flex; flex-direction: column; gap: 9px; height: 100%; }}
-  .cards-grid2 {{ display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 11px; height: 100%; }}
+  .cards-col {{ display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }}
+  .cards-grid2 {{ display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }}
   .h-card {{
     background: var(--surface-card);
     border: 1px solid var(--border-hairline);
     border-radius: 12px;
-    padding: 11px 16px;
+    padding: 9px 15px;
     display: flex; flex-direction: column; justify-content: center;
-    flex: 1; overflow: hidden;
+    flex: 1; min-height: 0; overflow: hidden;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   }}
   .h-card.hi {{ border-color: var(--accent-wash); }}
-  .card-head {{ display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }}
+  .card-head {{ display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }}
   .idx-pill {{
     font-family: Consolas, monospace; font-variant-numeric: tabular-nums;
-    font-size: 11px; font-weight: 700; color: var(--accent-deep);
+    font-size: 10.8px; font-weight: 700; color: var(--accent-deep);
     background: var(--accent-tint); padding: 1px 6px; border-radius: 6px; flex-shrink: 0;
   }}
   .card-t {{
     font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    font-size: 14.6px; font-weight: 700; letter-spacing: -0.1px; color: var(--text-main);
+    font-size: 14.2px; font-weight: 700; letter-spacing: -0.1px; color: var(--text-main);
   }}
-  .card-b {{ font-size: 13.3px; color: var(--text-sub); line-height: 1.52; }}
-  .card-b.compact {{ font-size: 12.4px; line-height: 1.44; }}
+  .card-b {{ font-size: 13.0px; color: var(--text-sub); line-height: 1.48; }}
+  .card-b.compact {{ font-size: 12.1px; line-height: 1.42; }}
   .en-quote {{
     display: inline-block; margin: 2px 0;
     font-style: italic; color: var(--text-sub);
@@ -1230,14 +1331,14 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
     padding: 2px 8px; border-radius: 4px;
   }}
 
-  /* Split / Full Figure Panels */
-  .split-wrap {{ display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 14px; height: 100%; align-items: stretch; }}
+  /* Balanced 56:44 Split Figure Panels (Text + Verbatim Quote & Figure Coexist Equally) */
+  .split-wrap {{ display: grid; grid-template-columns: 1.14fr 0.86fr; gap: 13px; flex: 1; min-height: 0; align-items: stretch; }}
   .img-panel {{
     background: #FFFFFF; border: 1px solid var(--border-hairline); border-radius: 14px;
-    padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+    padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; min-height: 0;
   }}
-  .img-panel img {{ max-width: 100%; max-height: 86%; object-fit: contain; }}
-  .img-cap {{ font-size: 11.4px; color: #5F6368; margin-top: 6px; text-align: center; }}
+  .img-panel img {{ max-width: 100%; max-height: 85%; object-fit: contain; }}
+  .img-cap {{ font-size: 11.2px; color: #5F6368; margin-top: 6px; text-align: center; line-height: 1.35; }}
 
   .fullimg-wrap {{ display: flex; flex-direction: column; gap: 9px; height: 100%; }}
   .fullimg-box {{
@@ -1569,7 +1670,15 @@ def build_all_presentations():
         build_interactive_html(print_html_tmp, asset_prefix="../", embed_local_wenkai=True)
         export_pdf(print_html_tmp, pdf_path)
 
-    build_pptx(pptx_path)
+    staged_pptx = os.path.join(BUILD_DIR, "UCAS_HIAS_ROLLER_Presentation.staged.pptx")
+    try:
+        build_pptx(pptx_path)
+        if os.path.exists(staged_pptx):
+            os.remove(staged_pptx)
+    except PermissionError:
+        build_pptx(staged_pptx)
+        print(f"[WARN] 目标 PPTX 正被其他程序占用，已暂存至: {staged_pptx}")
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
