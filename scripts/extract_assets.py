@@ -1,15 +1,13 @@
 # -*- coding: utf-8 -*-
 """
 scripts/extract_assets.py
-1. 保留并核验 docs/osdi22-zhu_ROLLER.pdf 与 assets/paper_figs/ 论文原图
-2. 依据 tech-orator 低饱和同色系（深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE）
-   与莫兰迪中性辅色绘制 4 张 300-DPI 出版级学术图表至 assets/custom_figs/
+严格遵守更新后的 tech-orator 同色系三档渐变配色准则：
+深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE（单一色相、明度拉阶、零混杂多色相）
+绘制 4 张 300-DPI 出版级学术图表至 assets/custom_figs/
 """
 
 import os
 import sys
-import urllib.request
-import pymupdf
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -23,60 +21,50 @@ plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
 
 BASE_DIR = r"D:\workspace\pc"
-PAPER_PDF = os.path.join(BASE_DIR, "docs", "osdi22-zhu_ROLLER.pdf")
-PAPER_FIGS_DIR = os.path.join(BASE_DIR, "assets", "paper_figs")
 CUSTOM_FIGS_DIR = os.path.join(BASE_DIR, "assets", "custom_figs")
-
-os.makedirs(PAPER_FIGS_DIR, exist_ok=True)
 os.makedirs(CUSTOM_FIGS_DIR, exist_ok=True)
 
-# tech-orator 克制高级配色：同色系深蓝雾白 + 低饱和莫兰迪辅色
-PAL_DEEP   = "#1F3A5F"  # 深蓝 (主强调 / 屋顶 / 文本)
-PAL_MID    = "#6E8CA8"  # 雾蓝 (次级对比)
-PAL_LIGHT  = "#DCE6EE"  # 月白 (浅底衬色)
-PAL_PAPER  = "#F5F8FB"  # 纸白底
-PAL_SAGE   = "#5C7A6B"  # 鼠尾草墨绿 (ROLLER / 达标)
-PAL_ROSE   = "#A4716E"  # 低饱和藕粉灰红 (瓶颈 / 基线耗时)
-PAL_OAT    = "#9C8F7E"  # 燕麦灰褐 (中间过渡态)
-PAL_SLATE  = "#4A5D73"  # 次级文字
-PAL_INK    = "#182940"  # 正文深墨
-PAL_GRID   = "#CBD5E1"  # 细网格线
+# 100% 纯粹深蓝同色系阶梯 (Tone-on-Tone: Deep Navy -> Mist Blue -> Moon White)
+T_INK    = "#142640"  # 最深墨蓝
+T_DEEP   = "#1F3A5F"  # 主深蓝 (深档)
+T_STEP2  = "#436387"  # 中深蓝 (过渡档)
+T_MID    = "#6E8CA8"  # 雾蓝   (中档)
+T_STEP4  = "#A5BCCF"  # 浅雾蓝 (过渡档)
+T_LIGHT  = "#DCE6EE"  # 月白   (浅档)
+T_PAPER  = "#F4F7FA"  # 纸白底
+T_GRID   = "#D3DEE8"  # 细网格
 
 
 def draw_custom_hierarchical_roofline():
-    """图 A: NVIDIA V100 层次化 Roofline 模型与 GEMM / ROLLER rTile 演进路径 (L06-02)"""
+    """图 A: NVIDIA V100 层次化 Roofline 模型 (纯粹深蓝三档同色系)"""
     fig, ax = plt.subplots(figsize=(9.5, 5.2), dpi=300)
     fig.patch.set_facecolor("white")
     ax.set_facecolor("#FCFDFE")
 
     ai = np.logspace(-1.2, 2.3, 600)
     peak_fp32 = 15.7
-    bw_dram = 0.9
-    bw_l2 = 3.1
-    bw_smem = 13.8
+    y_dram = np.minimum(peak_fp32, ai * 0.9)
+    y_l2   = np.minimum(peak_fp32, ai * 3.1)
+    y_smem = np.minimum(peak_fp32, ai * 13.8)
 
-    y_dram = np.minimum(peak_fp32, ai * bw_dram)
-    y_l2 = np.minimum(peak_fp32, ai * bw_l2)
-    y_smem = np.minimum(peak_fp32, ai * bw_smem)
+    ax.loglog(ai, y_smem, ":",  color=T_MID,   linewidth=2.0, label="Shared Memory Roofline (~13.8 TB/s)")
+    ax.loglog(ai, y_l2,   "-.", color=T_STEP2, linewidth=2.1, label="L2 Cache Roofline (~3.1 TB/s)")
+    ax.loglog(ai, y_dram, "-",  color=T_DEEP,  linewidth=2.8, label="DRAM (HBM2) Roofline (900 GB/s)")
 
-    ax.loglog(ai, y_smem, "--", color=PAL_SAGE, linewidth=2.0, label="Shared Memory Roofline (~13.8 TB/s)")
-    ax.loglog(ai, y_l2, "-.", color=PAL_MID, linewidth=2.1, label="L2 Cache Roofline (~3.1 TB/s)")
-    ax.loglog(ai, y_dram, "-", color=PAL_DEEP, linewidth=2.8, label="DRAM (HBM2) Roofline (900 GB/s)")
-
-    turn_dram = peak_fp32 / bw_dram  # 17.44
-    ax.axvline(turn_dram, color=PAL_SLATE, linestyle=":", linewidth=1.2)
+    turn_dram = peak_fp32 / 0.9
+    ax.axvline(turn_dram, color=T_MID, linestyle="--", linewidth=1.1)
     ax.text(turn_dram * 1.07, 0.24, f"Machine Balance\nAI* = {turn_dram:.1f} FLOP/B\n(L06-02)",
-            fontsize=8.5, color=PAL_SLATE, fontweight="bold")
+            fontsize=8.5, color=T_DEEP, fontweight="bold")
 
-    ax.fill_between(ai[ai <= turn_dram], 0.1, y_dram[ai <= turn_dram], color=PAL_ROSE, alpha=0.07)
-    ax.fill_between(ai[ai >= turn_dram], 0.1, y_dram[ai >= turn_dram], color=PAL_LIGHT, alpha=0.35)
-    ax.text(0.36, 0.15, "Memory-Bound 访存受限区\n(受限于 DRAM 900 GB/s)", fontsize=8.8, color=PAL_ROSE, fontweight="bold")
-    ax.text(30, 0.15, "Compute-Bound 算力受限区\n(FP32 15.7 TFLOPS 平台)", fontsize=8.8, color=PAL_DEEP, fontweight="bold")
+    ax.fill_between(ai[ai <= turn_dram], 0.1, y_dram[ai <= turn_dram], color=T_LIGHT, alpha=0.22)
+    ax.fill_between(ai[ai >= turn_dram], 0.1, y_dram[ai >= turn_dram], color=T_LIGHT, alpha=0.52)
+    ax.text(0.36, 0.15, "Memory-Bound 访存受限区\n(受限于 DRAM 900 GB/s)", fontsize=8.8, color=T_STEP2, fontweight="bold")
+    ax.text(30, 0.15, "Compute-Bound 算力受限区\n(FP32 15.7 TFLOPS 平台)", fontsize=8.8, color=T_DEEP, fontweight="bold")
 
     pts = [
-        (0.25, 0.22, "1. Naive GEMM (L05-02)\nAI = 0.25, ~0.22 TFLOPS", PAL_ROSE, (-10, 26)),
-        (4.0,  3.2,  "2. SMEM Tiled 16×16\nAI = 4.0, 仍位于斜坡区", PAL_OAT, (14, -36)),
-        (32.0, 13.8, "3. Register Tiled / ROLLER rTile\n128×128×8, AI = 32.0", PAL_DEEP, (-25, -56)),
+        (0.25, 0.22, "1. Naive GEMM (L05-02)\nAI = 0.25, ~0.22 TFLOPS", T_MID,   (-10, 26)),
+        (4.0,  3.2,  "2. SMEM Tiled 16×16\nAI = 4.0, 仍位于斜坡区",      T_STEP2, (14, -36)),
+        (32.0, 13.8, "3. Register Tiled / ROLLER rTile\n128×128×8, AI = 32.0", T_DEEP, (-25, -56)),
     ]
     for x, y, txt, col, offset in pts:
         ax.scatter([x], [y], s=95, color=col, zorder=6, edgecolors="white", linewidth=1.6)
@@ -86,31 +74,31 @@ def draw_custom_hierarchical_roofline():
                     arrowprops=dict(arrowstyle="->", color=col, lw=1.2))
 
     ax.annotate("", xy=(3.7, 2.95), xytext=(0.28, 0.25),
-                arrowprops=dict(arrowstyle="->", color=PAL_SLATE, lw=1.5, ls="--"))
+                arrowprops=dict(arrowstyle="->", color=T_MID, lw=1.5, ls="--"))
     ax.annotate("", xy=(28.5, 13.0), xytext=(4.4, 3.5),
-                arrowprops=dict(arrowstyle="->", color=PAL_SAGE, lw=2.0, ls="-"))
+                arrowprops=dict(arrowstyle="->", color=T_DEEP, lw=2.0, ls="-"))
     ax.text(2.4, 8.8, "ROLLER EnlargeTile\n沿最大 DataReuseScore 递进",
-            fontsize=8.2, color=PAL_SAGE, fontweight="bold",
-            bbox=dict(boxstyle="round,pad=0.28", fc="white", ec=PAL_SAGE, alpha=0.96, lw=0.9))
+            fontsize=8.2, color=T_DEEP, fontweight="bold",
+            bbox=dict(boxstyle="round,pad=0.28", fc=T_PAPER, ec=T_MID, alpha=0.96, lw=0.9))
 
     ax.set_xlim(0.08, 180)
     ax.set_ylim(0.1, 25)
-    ax.set_xlabel("Arithmetic Intensity / 运算强度 (FLOP / Byte)", fontsize=10, fontweight="bold", color=PAL_INK)
-    ax.set_ylabel("Attainable Performance (TFLOPS, FP32)", fontsize=10, fontweight="bold", color=PAL_INK)
+    ax.set_xlabel("Arithmetic Intensity / 运算强度 (FLOP / Byte)", fontsize=10, fontweight="bold", color=T_INK)
+    ax.set_ylabel("Attainable Performance (TFLOPS, FP32)", fontsize=10, fontweight="bold", color=T_INK)
     ax.set_title("NVIDIA V100 层次化 Roofline 模型与 GEMM / ROLLER rTile 演进轨迹",
-                 fontsize=11.5, fontweight="bold", color=PAL_DEEP, pad=10)
-    ax.grid(True, which="both", linestyle="--", linewidth=0.45, color=PAL_GRID, alpha=0.7)
+                 fontsize=11.5, fontweight="bold", color=T_DEEP, pad=10)
+    ax.grid(True, which="both", linestyle="--", linewidth=0.45, color=T_GRID, alpha=0.8)
     for sp in ["top", "right"]:
-        ax.spines[sp].set_color("#CBD5E1")
-    ax.legend(loc="upper left", fontsize=8.5, frameon=True, facecolor="white", edgecolor="#CBD5E1")
+        ax.spines[sp].set_color(T_LIGHT)
+    ax.legend(loc="upper left", fontsize=8.5, frameon=True, facecolor="white", edgecolor=T_LIGHT)
     plt.tight_layout()
     plt.savefig(os.path.join(CUSTOM_FIGS_DIR, "custom_hierarchical_roofline.png"), dpi=300, facecolor="white")
     plt.close(fig)
-    print("  重绘保存: custom_hierarchical_roofline.png")
+    print("  纯同色系保存: custom_hierarchical_roofline.png")
 
 
 def draw_custom_e2e_table4():
-    """图 B: Table 4 端到端四模型 V100 编译耗时与推理延迟 (莫兰迪+同色系)"""
+    """图 B: Table 4 端到端四模型 V100 编译耗时与推理延迟 (纯深蓝同色系 + 纹理区分)"""
     models = ["BERT-Large", "ResNet", "NASNet", "LSTM"]
     ansor_compile_s = [30.9 * 3600, 33.4 * 3600, 41.8 * 3600, 11.3 * 3600]
     roller_compile_s = [371, 352, 668, 298]
@@ -124,95 +112,94 @@ def draw_custom_e2e_table4():
     x = np.arange(len(models))
     w = 0.34
 
-    b1 = ax1.bar(x - w/2, ansor_compile_s, w, label="Ansor / TVM (小时级)", color=PAL_ROSE, alpha=0.92)
-    b2 = ax1.bar(x + w/2, roller_compile_s, w, label="ROLLER (秒级)", color=PAL_DEEP, alpha=0.94)
+    b1 = ax1.bar(x - w/2, ansor_compile_s, w, label="Ansor / TVM (小时级)", color=T_STEP4, edgecolor=T_MID, hatch="///", linewidth=0.8)
+    b2 = ax1.bar(x + w/2, roller_compile_s, w, label="ROLLER (秒级)", color=T_DEEP, edgecolor=T_INK, linewidth=0.8)
     ax1.set_yscale("log")
     ax1.set_ylim(50, 4.5e5)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(["BERT-Large\n(TVM 对照)", "ResNet", "NASNet\n(Ansor 仅32%)", "LSTM"], fontsize=8.8, color=PAL_INK)
-    ax1.set_ylabel("端到端编译耗时 (秒, 对数坐标)", fontsize=9.8, fontweight="bold", color=PAL_INK)
-    ax1.set_title("(a) Table 4: 端到端编译耗时对比 (V100)", fontsize=10.5, fontweight="bold", color=PAL_DEEP)
-    ax1.grid(axis="y", linestyle="--", color=PAL_GRID, alpha=0.6)
-    ax1.legend(loc="upper right", fontsize=8.3, frameon=True, facecolor="white", edgecolor=PAL_GRID)
+    ax1.set_xticklabels(["BERT-Large\n(TVM 对照)", "ResNet", "NASNet\n(Ansor 仅32%)", "LSTM"], fontsize=8.8, color=T_INK)
+    ax1.set_ylabel("端到端编译耗时 (秒, 对数坐标)", fontsize=9.8, fontweight="bold", color=T_INK)
+    ax1.set_title("(a) Table 4: 端到端编译耗时对比 (V100)", fontsize=10.5, fontweight="bold", color=T_DEEP)
+    ax1.grid(axis="y", linestyle="--", color=T_GRID, alpha=0.7)
+    ax1.legend(loc="upper right", fontsize=8.3, frameon=True, facecolor="white", edgecolor=T_LIGHT)
     for rect, val_h in zip(b1, [30.9, 33.4, 41.8, 11.3]):
         ax1.text(rect.get_x() + rect.get_width()/2, rect.get_height()*1.18, f"{val_h}h",
-                 ha="center", va="bottom", fontsize=8.3, fontweight="bold", color=PAL_ROSE)
+                 ha="center", va="bottom", fontsize=8.3, fontweight="bold", color=T_STEP2)
     for rect, val_s in zip(b2, roller_compile_s):
         ax1.text(rect.get_x() + rect.get_width()/2, rect.get_height()*1.18, f"{val_s}s",
-                 ha="center", va="bottom", fontsize=8.3, fontweight="bold", color=PAL_DEEP)
+                 ha="center", va="bottom", fontsize=8.3, fontweight="bold", color=T_DEEP)
 
     norm_tf = [1.0, 1.0, 1.0, 1.0]
     norm_ansor = [a/t for a, t in zip(rammer_ansor_ms, tf_ms)]
     norm_roller = [r/t for r, t in zip(rammer_roller_ms, tf_ms)]
     w2 = 0.26
-    ax2.bar(x - w2, norm_tf, w2, label="TensorFlow (Baseline = 1.0)", color="#B8C4D0")
-    r2 = ax2.bar(x, norm_ansor, w2, label="Rammer + Ansor", color=PAL_MID)
-    r3 = ax2.bar(x + w2, norm_roller, w2, label="Rammer + ROLLER", color=PAL_DEEP)
-    ax2.axhline(1.0, color=PAL_SLATE, linestyle=":", linewidth=1.0)
+    ax2.bar(x - w2, norm_tf, w2, label="TensorFlow (Baseline = 1.0)", color=T_LIGHT, edgecolor=T_MID, linewidth=0.7)
+    r2 = ax2.bar(x, norm_ansor, w2, label="Rammer + Ansor", color=T_MID, edgecolor=T_STEP2, linewidth=0.7)
+    r3 = ax2.bar(x + w2, norm_roller, w2, label="Rammer + ROLLER", color=T_DEEP, edgecolor=T_INK, linewidth=0.7)
+    ax2.axhline(1.0, color=T_MID, linestyle=":", linewidth=1.0)
     ax2.set_xticks(x)
-    ax2.set_xticklabels(models, fontsize=9.2, color=PAL_INK)
-    ax2.set_ylabel("归一化执行延迟 (越低越好, TF = 1.0)", fontsize=9.8, fontweight="bold", color=PAL_INK)
+    ax2.set_xticklabels(models, fontsize=9.2, color=T_INK)
+    ax2.set_ylabel("归一化执行延迟 (越低越好, TF = 1.0)", fontsize=9.8, fontweight="bold", color=T_INK)
     ax2.set_ylim(0, 1.48)
-    ax2.set_title("(b) Table 4: V100 端到端模型执行延迟对比", fontsize=10.5, fontweight="bold", color=PAL_DEEP)
-    ax2.grid(axis="y", linestyle="--", color=PAL_GRID, alpha=0.6)
-    ax2.legend(loc="upper right", fontsize=8.2, frameon=True, facecolor="white", edgecolor=PAL_GRID)
+    ax2.set_title("(b) Table 4: V100 端到端模型执行延迟对比", fontsize=10.5, fontweight="bold", color=T_DEEP)
+    ax2.grid(axis="y", linestyle="--", color=T_GRID, alpha=0.7)
+    ax2.legend(loc="upper right", fontsize=8.2, frameon=True, facecolor="white", edgecolor=T_LIGHT)
 
     for rect, raw_ms in zip(r3, rammer_roller_ms):
         ax2.text(rect.get_x() + rect.get_width()*0.65, rect.get_height() + 0.025, f"{raw_ms}ms",
-                 ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=PAL_DEEP)
+                 ha="center", va="bottom", fontsize=7.8, fontweight="bold", color=T_DEEP)
     for rect, raw_ms in zip(r2, rammer_ansor_ms):
         ax2.text(rect.get_x() + rect.get_width()*0.35, rect.get_height() + 0.095, f"{raw_ms}ms",
-                 ha="center", va="bottom", fontsize=7.4, color=PAL_SLATE)
+                 ha="center", va="bottom", fontsize=7.4, color=T_STEP2)
 
     plt.tight_layout()
     plt.savefig(os.path.join(CUSTOM_FIGS_DIR, "custom_e2e_table4.png"), dpi=300, facecolor="white")
     plt.close(fig)
-    print("  重绘保存: custom_e2e_table4.png")
+    print("  纯同色系保存: custom_e2e_table4.png")
 
 
 def draw_custom_ablation_util():
-    """图 C: Table 2 硬件利用率分布 + Table 3 四大对齐增量消融 (同色系梯度)"""
+    """图 C: Table 2 硬件利用率分布 + Table 3 四大对齐增量消融 (纯深蓝同色系)"""
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.3), dpi=300)
     fig.patch.set_facecolor("white")
 
     buckets = ["60-70%\n(6 ops)", "70-80%\n(13 ops)", "80-90%\n(22 ops)", "90-100%\n(78 ops)"]
     pcts = [5, 11, 18, 66]
-    # 深蓝同色系明度梯度
-    colors = ["#DCE6EE", "#A8BFD4", "#6E8CA8", "#1F3A5F"]
-    bars = ax1.bar(buckets, pcts, color=colors, width=0.52, edgecolor=PAL_DEEP, linewidth=0.7)
+    colors = [T_LIGHT, T_STEP4, T_MID, T_DEEP]
+    bars = ax1.bar(buckets, pcts, color=colors, width=0.52, edgecolor=T_DEEP, linewidth=0.7)
     ax1.set_ylim(0, 78)
-    ax1.set_ylabel("算子占比 (%)", fontsize=9.8, fontweight="bold", color=PAL_INK)
-    ax1.set_title("(a) Table 2: 119 算子饱和层理论资源利用率", fontsize=10.5, fontweight="bold", color=PAL_DEEP)
-    ax1.grid(axis="y", linestyle="--", color=PAL_GRID, alpha=0.6)
+    ax1.set_ylabel("算子占比 (%)", fontsize=9.8, fontweight="bold", color=T_INK)
+    ax1.set_title("(a) Table 2: 119 算子饱和层理论资源利用率", fontsize=10.5, fontweight="bold", color=T_DEEP)
+    ax1.grid(axis="y", linestyle="--", color=T_GRID, alpha=0.7)
     for b, p in zip(bars, pcts):
         ax1.text(b.get_x() + b.get_width()/2, p + 1.8, f"{p}%", ha="center", va="bottom",
-                 fontsize=9.5, fontweight="bold", color=PAL_INK)
+                 fontsize=9.5, fontweight="bold", color=T_INK)
     ax1.annotate("84% 算子利用率 > 80%\n66% 位于 90%–100% 区间", xy=(3, 66), xytext=(1.1, 54),
-                 fontsize=8.5, fontweight="bold", color=PAL_DEEP,
-                 bbox=dict(boxstyle="round,pad=0.35", fc=PAL_PAPER, ec=PAL_MID),
-                 arrowprops=dict(arrowstyle="->", color=PAL_DEEP, lw=1.2))
+                 fontsize=8.5, fontweight="bold", color=T_DEEP,
+                 bbox=dict(boxstyle="round,pad=0.35", fc=T_PAPER, ec=T_MID),
+                 arrowprops=dict(arrowstyle="->", color=T_DEEP, lw=1.2))
 
     stages = ["Baseline\n(无对齐)", "+MemAlign\n(事务对齐)", "+EUAlign\n(Warp/EU)", "+ShapeAlign\n(ε 填充)", "+BankAlign\n(Bank 填充)"]
     speedups = [1.00, 1.42, 1.88, 1.92, 1.94]
-    ax2.plot(stages, speedups, marker="o", markersize=8.5, linewidth=2.5, color=PAL_DEEP, markerfacecolor=PAL_SAGE, markeredgecolor="white", markeredgewidth=1.2)
-    ax2.fill_between(range(len(stages)), 0.9, speedups, color=PAL_LIGHT, alpha=0.45)
+    ax2.plot(stages, speedups, marker="o", markersize=8.5, linewidth=2.5, color=T_DEEP, markerfacecolor=T_MID, markeredgecolor=T_DEEP, markeredgewidth=1.4)
+    ax2.fill_between(range(len(stages)), 0.9, speedups, color=T_LIGHT, alpha=0.5)
     ax2.set_ylim(0.9, 2.15)
-    ax2.set_ylabel("相对 Baseline 平均累计加速比 (×)", fontsize=9.8, fontweight="bold", color=PAL_INK)
-    ax2.set_title("(b) Table 3: 四大对齐规则增量消融实验", fontsize=10.5, fontweight="bold", color=PAL_DEEP)
+    ax2.set_ylabel("相对 Baseline 平均累计加速比 (×)", fontsize=9.8, fontweight="bold", color=T_INK)
+    ax2.set_title("(b) Table 3: 四大对齐规则增量消融实验", fontsize=10.5, fontweight="bold", color=T_DEEP)
     ax2.tick_params(axis="x", labelsize=8.4)
-    ax2.grid(True, linestyle="--", color=PAL_GRID, alpha=0.6)
+    ax2.grid(True, linestyle="--", color=T_GRID, alpha=0.7)
     for idx, val in enumerate(speedups):
         ax2.text(idx, val + 0.045, f"{val:.2f}×", ha="center", va="bottom",
-                 fontsize=9.2, fontweight="bold", color=PAL_DEEP)
+                 fontsize=9.2, fontweight="bold", color=T_DEEP)
 
     plt.tight_layout()
     plt.savefig(os.path.join(CUSTOM_FIGS_DIR, "custom_ablation_util.png"), dpi=300, facecolor="white")
     plt.close(fig)
-    print("  重绘保存: custom_ablation_util.png")
+    print("  纯同色系保存: custom_ablation_util.png")
 
 
 def draw_custom_l01_l07_map():
-    """图 D: L01-L07 课程体系 × 个人 CUDA 基础 × ROLLER 模块全景映射图 (Tone-on-Tone 深蓝雾白)"""
+    """图 D: L01-L07 课程体系 × 个人 CUDA 基础 × ROLLER 模块全景映射图 (纯深蓝三档同色系)"""
     fig, ax = plt.subplots(figsize=(11.5, 6.2), dpi=300)
     fig.patch.set_facecolor("white")
     ax.set_xlim(0, 100)
@@ -221,23 +208,23 @@ def draw_custom_l01_l07_map():
 
     def box(x, y, w, h, title, body, fc, ec, title_bg, title_col="white"):
         p = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.5,rounding_size=1.0",
-                           facecolor=fc, edgecolor=ec, linewidth=1.3)
+                           facecolor=fc, edgecolor=ec, linewidth=1.2)
         ax.add_patch(p)
         th = 4.1
         tp = FancyBboxPatch((x, y + h - th), w, th, boxstyle="round,pad=0.5,rounding_size=0.8",
                             facecolor=title_bg, edgecolor=title_bg, linewidth=0.8)
         ax.add_patch(tp)
         ax.text(x + w/2, y + h - th/2, title, ha="center", va="center", fontsize=9.0, fontweight="bold", color=title_col)
-        ax.text(x + w/2, y + (h - th)/2, body, ha="center", va="center", fontsize=7.9, color=PAL_INK, linespacing=1.45)
+        ax.text(x + w/2, y + (h - th)/2, body, ha="center", va="center", fontsize=7.9, color=T_INK, linespacing=1.45)
 
-    # 顶层：个人工程基础 (深蓝头 + 纸白体)
+    # 顶层：深档 #1F3A5F
     box(4, 48.5, 92, 11,
         "个人实践基础：mlsys-learning-lab & AIInfraGuide (CUDA 算子至 GEMM 章节)",
         "Operator/CUDA 01–04: Host/Device -> Global Coalescing -> Shared Memory -> Naive/Tiled GEMM -> 32-Bank 冲突与 NCU\n"
         "sgemm-visual-lab: 多级分块 (128×128×8, Tm=8, Tn=8)  |  推理带宽笔记: Memory-Bound 与 Compute-Bound 分析",
-        PAL_PAPER, PAL_DEEP, PAL_DEEP)
+        T_PAPER, T_DEEP, T_DEEP)
 
-    # 中层：ROLLER 核心模块 (雾蓝头 + 月白/纸白体)
+    # 中层：中深档 #436387
     roller_cols = [
         (4,  "rTile 硬件对齐抽象 (§3.1)", "执行单元对齐 (Warp/TensorCore)\n32B / 64B 事务对齐\nBank Padding 精确公式\nε 带界张量形状填充"),
         (28, "Scale-up 递归构造 (§3.2)", "DataReuseScore = ΔQ / ΔF\nEnlargeTile 自顶向下扩张\nCapacity Wall 与 Roof 截断\n构造 Top-K = 10 rPrograms"),
@@ -245,32 +232,32 @@ def draw_custom_l01_l07_map():
         (76, "HAL 与微性能模型 (§3.3–4)", "Load / Compute / Store 接口\n一次性离线标定 + 解析模型\nTop-10 复测容忍 nvcc 波动\n跨 V100 / K80 / MI50 / IPU"),
     ]
     for x, t, b in roller_cols:
-        box(x, 26, 20, 17, t, b, "#FFFFFF", PAL_MID, PAL_MID)
+        box(x, 26, 20, 17, t, b, "#FFFFFF", T_STEP2, T_STEP2)
 
-    # 底层：L01–L07 课程知识映射 (莫兰迪墨绿/深灰/燕麦褐克制区分)
+    # 底层：雾蓝中档 #6E8CA8 + 月白底 #F4F7FA
     course_cols = [
-        (4,  "L05-01/02 CUDA 与数据并行", "SIMT Warp / 合并访存\n共享内存与 Bank 冲突\nL05-02 P87 思考题剖析", "#F6F8F7", PAL_SAGE, PAL_SAGE),
-        (28, "L06-02 层次化 Roofline", "Machine Balance 拐点\nCapacity Miss 与算力屋顶\nL0 / L1 / L2 多级带宽上限", "#F9F6F6", PAL_ROSE, PAL_ROSE),
-        (52, "L03/L04/L06-01 扩展与 BSP", "Blocked + Interleaved 协同\n负载均衡与强弱可扩展性\nBSP 超步 (w + gh + l) 映射", "#F7F6F4", PAL_OAT, PAL_OAT),
-        (76, "L01/L07 评估与共享内存", "FAST != EFFICIENT 实证\n分析模型 vs 周期模拟器权衡\n对比 OpenMP 一致性与 NUMA", "#F5F7FA", PAL_SLATE, PAL_SLATE),
+        (4,  "L05-01/02 CUDA 与数据并行", "SIMT Warp / 合并访存\n共享内存与 Bank 冲突\nL05-02 P87 思考题剖析"),
+        (28, "L06-02 层次化 Roofline", "Machine Balance 拐点\nCapacity Miss 与算力屋顶\nL0 / L1 / L2 多级带宽上限"),
+        (52, "L03/L04/L06-01 扩展与 BSP", "Blocked + Interleaved 协同\n负载均衡与强弱可扩展性\nBSP 超步 (w + gh + l) 映射"),
+        (76, "L01/L07 评估与共享内存", "FAST != EFFICIENT 实证\n分析模型 vs 周期模拟器权衡\n对比 OpenMP 一致性与 NUMA"),
     ]
-    for x, t, b, fc, ec, tb in course_cols:
-        box(x, 3, 20, 16, t, b, fc, ec, tb)
+    for x, t, b in course_cols:
+        box(x, 3, 20, 16, t, b, T_PAPER, T_MID, T_MID)
 
     for x in [14, 38, 62, 86]:
-        ax.annotate("", xy=(x, 43.8), xytext=(x, 48.0), arrowprops=dict(arrowstyle="<->", color=PAL_DEEP, lw=1.3))
-        ax.annotate("", xy=(x, 19.8), xytext=(x, 25.4), arrowprops=dict(arrowstyle="<->", color=PAL_MID, lw=1.3))
+        ax.annotate("", xy=(x, 43.8), xytext=(x, 48.0), arrowprops=dict(arrowstyle="<->", color=T_DEEP, lw=1.3))
+        ax.annotate("", xy=(x, 19.8), xytext=(x, 25.4), arrowprops=dict(arrowstyle="<->", color=T_MID, lw=1.3))
 
     ax.text(50, 63.5, "《并行计算》L01–L07 课程体系 × 个人 CUDA 基础 × ROLLER (OSDI '22) 知识映射",
-            ha="center", va="center", fontsize=12.0, fontweight="bold", color=PAL_DEEP)
+            ha="center", va="center", fontsize=12.0, fontweight="bold", color=T_DEEP)
     plt.tight_layout(pad=0.3)
     plt.savefig(os.path.join(CUSTOM_FIGS_DIR, "custom_l01_l07_map.png"), dpi=300, facecolor="white")
     plt.close(fig)
-    print("  重绘保存: custom_l01_l07_map.png")
+    print("  纯同色系保存: custom_l01_l07_map.png")
 
 
 if __name__ == "__main__":
-    print("=== 按 tech-orator 同色系/莫兰迪配色重绘 4 张学术图表 ===")
+    print("=== 按纯同色系三档渐变 (#1F3A5F -> #6E8CA8 -> #DCE6EE) 重绘 4 张学术图表 ===")
     draw_custom_hierarchical_roofline()
     draw_custom_e2e_table4()
     draw_custom_ablation_util()
