@@ -20,7 +20,8 @@
 
 | 成果文件 | 路径 | 内容说明 |
 | :--- | :--- | :--- |
-| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36 页机制导向学术幻灯片（同色系深蓝雾白配色，含 14 张原图 + 4 张定制图与可点击仓库链接） |
+| **交互式演示文稿（HTML）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 离线交互演示（高斯模糊+哑光质感混用、深蓝雾白/墨绿奶绿同色系切换、浅/深双主题、键盘翻页与目录抽屉） |
+| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36 页机制导向学术幻灯片（纯深蓝同色系配色，含 14 张原图 + 4 张定制图与可点击仓库链接） |
 | **精读汇报演示文稿（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | 36 页高清 PDF 演示稿（霞鹜文楷正文排版） |
 | **学术技术报告（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart` 风格报告（霞鹜文楷 + KaTeX 矢量公式、`booktabs` 三线表、页眉页码） |
 | **LaTeX 报告源码** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | 可直接用 XeLaTeX / Overleaf 编译的 `ctexart` 源码（指定 `LXGW WenKai`） |
