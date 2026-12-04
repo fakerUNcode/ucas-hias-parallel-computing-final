@@ -20,9 +20,10 @@
 
 | 成果文件 | 路径 | 内容说明 |
 | :--- | :--- | :--- |
-| **交互式演示文稿（HTML）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 离线交互演示（高斯模糊+哑光质感混用、深蓝雾白/墨绿奶绿同色系切换、浅/深双主题、键盘翻页与目录抽屉） |
-| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36 页机制导向学术幻灯片（纯深蓝同色系配色，含 14 张原图 + 4 张定制图与可点击仓库链接） |
-| **精读汇报演示文稿（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | 36 页高清 PDF 演示稿（霞鹜文楷正文排版） |
+| **交互式演示文稿（HTML）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 遵循 [`DESIGN.md`](./DESIGN.md) 的 58 页逐节精读离线交互演示（高斯模糊+哑光质感混用、深蓝雾白/墨绿奶绿同色系切换、浅/深双主题） |
+| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 58 页逐节逐段论文精读幻灯片（纯深蓝同色系配色，含 14 张原图 + 4 张定制图与可点击仓库链接） |
+| **精读汇报演示文稿（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | 58 页高清 PDF 演示稿（霞鹜文楷正文排版） |
+| **视觉设计规范** | [`DESIGN.md`](./DESIGN.md) | 融合 VoltAgent `awesome-design-md` 与 `tech-orator` 的项目设计令牌与排版规范 |
 | **学术技术报告（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart` 风格报告（霞鹜文楷 + KaTeX 矢量公式、`booktabs` 三线表、页眉页码） |
 | **LaTeX 报告源码** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | 可直接用 XeLaTeX / Overleaf 编译的 `ctexart` 源码（指定 `LXGW WenKai`） |
 | **Markdown 报告原稿** | [`deliverables/UCAS_HIAS_ROLLER_Report.md`](./deliverables/UCAS_HIAS_ROLLER_Report.md) | 通用兼容 Markdown 文本（已通过 `tech-orator` 门禁审计） |
@@ -50,7 +51,9 @@
 ucas-hias-parallel-computing-final/
 ├── README.md                                  # 英文主说明文档
 ├── README.zh-CN.md                            # 中文对照说明文档
+├── DESIGN.md                                  # 项目视觉与交互设计规范 (awesome-design-md)
 ├── deliverables/                              # 最终提交成果唯一归口
+│   ├── UCAS_HIAS_ROLLER_Presentation.html
 │   ├── UCAS_HIAS_ROLLER_Presentation.pptx
 │   ├── UCAS_HIAS_ROLLER_Presentation.pdf
 │   ├── UCAS_HIAS_ROLLER_Report.pdf
@@ -83,7 +86,7 @@ python code/micro_perf_model.py
 nvcc -O3 -std=c++17 code/rtile_gemm.cu -o rtile_gemm
 ./rtile_gemm
 
-# 3. 重新生成定制图表、36 页 PPT 或 LaTeX 霞鹜文楷报告
+# 3. 重新生成定制图表、58 页逐节精读 PPT 或 LaTeX 霞鹜文楷报告
 python scripts/extract_assets.py
 python scripts/build_presentation.py
 python scripts/build_report.py

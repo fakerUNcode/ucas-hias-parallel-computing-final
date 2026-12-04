@@ -20,9 +20,10 @@ All theoretical derivations and local code artifacts are explicitly anchored to 
 
 | Artifact | Path | Description |
 | :--- | :--- | :--- |
-| **Interactive Deck (HTML)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | Offline browser presentation (Gaussian blur + matte texture hybrid, dual Tone-on-Tone palettes, light/dark themes, keyboard nav) |
-| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 36-slide mechanism-first deck (14 original paper figures + 4 Tone-on-Tone charts, clickable repo links) |
-| **Presentation Deck (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | Print-ready 36-slide PDF export rendered with LXGW WenKai typography |
+| **Interactive Deck (HTML)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 58-slide deep-reading offline presentation governed by [`DESIGN.md`](./DESIGN.md) (Gaussian blur + matte texture hybrid, dual Tone-on-Tone palettes, light/dark themes, keyboard nav) |
+| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 58-slide section-by-section deep-reading deck (14 original paper figures + 4 Tone-on-Tone charts, clickable repo links) |
+| **Presentation Deck (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | Print-ready 58-slide PDF export rendered with LXGW WenKai typography |
+| **Design Specification** | [`DESIGN.md`](./DESIGN.md) | Visual & interaction token system following VoltAgent `awesome-design-md` + `tech-orator` |
 | **Technical Report (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart`-styled report (LXGW WenKai + KaTeX Computer Modern math, `booktabs` tables) |
 | **LaTeX Source** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | Compilable XeLaTeX (`ctexart` + `LXGW WenKai`) source file |
 | **Markdown Report** | [`deliverables/UCAS_HIAS_ROLLER_Report.md`](./deliverables/UCAS_HIAS_ROLLER_Report.md) | Portable CommonMark/GFM manuscript audited for glossary expansion and depth |
@@ -50,7 +51,9 @@ All theoretical derivations and local code artifacts are explicitly anchored to 
 ucas-hias-parallel-computing-final/
 ├── README.md                                  # English primary documentation
 ├── README.zh-CN.md                            # Chinese documentation counterpart
+├── DESIGN.md                                  # Visual & interaction design specification
 ├── deliverables/                              # Final submission artifacts (single source of truth)
+│   ├── UCAS_HIAS_ROLLER_Presentation.html
 │   ├── UCAS_HIAS_ROLLER_Presentation.pptx
 │   ├── UCAS_HIAS_ROLLER_Presentation.pdf
 │   ├── UCAS_HIAS_ROLLER_Report.pdf
@@ -96,7 +99,7 @@ Compares Naive GEMM, 16x16 Shared Memory Tiled GEMM, and 128x128x8 Hardware-Alig
 
 ```bash
 python scripts/extract_assets.py       # Re-render the 4 custom analytical figures
-python scripts/build_presentation.py   # Rebuild 36-slide PPTX and PDF into deliverables/
+python scripts/build_presentation.py   # Rebuild 58-slide HTML, PPTX, and PDF into deliverables/
 python scripts/build_report.py         # Rebuild LaTeX-styled PDF, .tex, and .md into deliverables/
 ```
 
