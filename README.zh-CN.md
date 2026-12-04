@@ -20,9 +20,9 @@
 
 | 成果文件 | 路径 | 内容说明 |
 | :--- | :--- | :--- |
-| **交互式演示文稿（HTML）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 遵循 [`DESIGN.md`](./DESIGN.md) 的 58 页逐节精读离线交互演示（Gemini 暖米白 + 柔天蓝微光 × Linear 发丝线排版、高斯模糊悬浮药丸栏、浅/深双主题） |
-| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 58 页逐节逐段论文精读幻灯片（轻盈非对称封面，含 14 张原图 + 4 张定制图表与可点击仓库链接） |
-| **精读汇报演示文稿（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | 58 页高清 PDF 演示稿（霞鹜文楷正文排版） |
+| **交互式演示文稿（HTML）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 遵循 [`DESIGN.md`](./DESIGN.md) 的 60 页逐节原文精读离线演示（40 页英文原文摘录 + 18 张 56:44 均衡配图、Gemini 暖米白 × Linear 发丝线、高斯模糊悬浮药丸栏） |
+| **精读汇报演示文稿（PPTX）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 60 页逐节逐段论文精读幻灯片（轻盈非对称封面、原文摘录块与 18 张均衡配图交替排布、可点击仓库链接） |
+| **精读汇报演示文稿（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | 60 页高清 PDF 演示稿（霞鹜文楷正文排版） |
 | **视觉设计规范** | [`DESIGN.md`](./DESIGN.md) | 融合 VoltAgent `awesome-design-md`（Gemini + Linear 发丝线）的项目设计令牌与排版规范 |
 | **学术技术报告（PDF）** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart` 风格报告（霞鹜文楷 + KaTeX 矢量公式、`booktabs` 三线表、页眉页码） |
 | **LaTeX 报告源码** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | 可直接用 XeLaTeX / Overleaf 编译的 `ctexart` 源码（指定 `LXGW WenKai`） |
@@ -86,7 +86,7 @@ python code/micro_perf_model.py
 nvcc -O3 -std=c++17 code/rtile_gemm.cu -o rtile_gemm
 ./rtile_gemm
 
-# 3. 重新生成定制图表、58 页逐节精读 PPT 或 LaTeX 霞鹜文楷报告
+# 3. 重新生成定制图表、60 页逐节原文精读 PPT 或 LaTeX 霞鹜文楷报告
 python scripts/extract_assets.py
 python scripts/build_presentation.py
 python scripts/build_report.py

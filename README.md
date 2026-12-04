@@ -20,9 +20,9 @@ All theoretical derivations and local code artifacts are explicitly anchored to 
 
 | Artifact | Path | Description |
 | :--- | :--- | :--- |
-| **Interactive Deck (HTML)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 58-slide deep-reading offline presentation governed by [`DESIGN.md`](./DESIGN.md) (Gemini warm off-white + soft sky-blue glow × Linear hairline editorial, Gaussian-blur floating pill dock, light/dark themes) |
-| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 58-slide section-by-section deep-reading deck (asymmetric editorial cover, 14 original paper figures + 4 Gemini-styled charts, clickable repo links) |
-| **Presentation Deck (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | Print-ready 58-slide PDF export rendered with LXGW WenKai typography |
+| **Interactive Deck (HTML)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.html`](./deliverables/UCAS_HIAS_ROLLER_Presentation.html) | 60-slide deep-reading offline presentation governed by [`DESIGN.md`](./DESIGN.md) (40 slides with verbatim OSDI '22 excerpts + 18 balanced 56:44 split figures, Gemini warm off-white × Linear hairline, Gaussian-blur floating pill dock) |
+| **Presentation Deck (PPTX)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pptx`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pptx) | 60-slide section-by-section deep-reading deck (asymmetric editorial cover, verbatim paper excerpt boxes + 18 evenly interleaved figures, clickable repo links) |
+| **Presentation Deck (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Presentation.pdf`](./deliverables/UCAS_HIAS_ROLLER_Presentation.pdf) | Print-ready 60-slide PDF export rendered with LXGW WenKai typography |
 | **Design Specification** | [`DESIGN.md`](./DESIGN.md) | Visual & interaction token system adapted from VoltAgent `awesome-design-md` (Gemini + Linear Hairline) |
 | **Technical Report (PDF)** | [`deliverables/UCAS_HIAS_ROLLER_Report.pdf`](./deliverables/UCAS_HIAS_ROLLER_Report.pdf) | LaTeX `ctexart`-styled report (LXGW WenKai + KaTeX Computer Modern math, `booktabs` tables) |
 | **LaTeX Source** | [`deliverables/UCAS_HIAS_ROLLER_Report.tex`](./deliverables/UCAS_HIAS_ROLLER_Report.tex) | Compilable XeLaTeX (`ctexart` + `LXGW WenKai`) source file |
@@ -99,7 +99,7 @@ Compares Naive GEMM, 16x16 Shared Memory Tiled GEMM, and 128x128x8 Hardware-Alig
 
 ```bash
 python scripts/extract_assets.py       # Re-render the 4 custom analytical figures
-python scripts/build_presentation.py   # Rebuild 58-slide HTML, PPTX, and PDF into deliverables/
+python scripts/build_presentation.py   # Rebuild 60-slide HTML, PPTX, and PDF into deliverables/
 python scripts/build_report.py         # Rebuild LaTeX-styled PDF, .tex, and .md into deliverables/
 ```
 
