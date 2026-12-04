@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
 scripts/build_presentation.py
-严格遵循更新后的 tech-orator 视觉与交互规范：
+严格遵循 DESIGN.md（VoltAgent awesome-design-md 范式）与 tech-orator 视觉及交互规范：
 - 高斯模糊 (backdrop-filter: blur(...)) + 实色/微噪点哑光质感视效混用（严禁液态玻璃）
 - 纯粹同色系三档渐变（深蓝 #1F3A5F -> 雾蓝 #6E8CA8 -> 月白 #DCE6EE，支持切换墨绿 #2E463B -> 鼠尾草 #9CAF88 -> 奶绿 #E6EBE0）
 - 浅色 / 深色双主题自适应 + 铣削内凹槽控件 + 键盘/按钮/目录抽屉交互演示
 输出：
-1. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx  (36 页原生可编辑 PPTX)
+1. deliverables/UCAS_HIAS_ROLLER_Presentation.pptx  (58 页原生可编辑逐节精读 PPTX)
 2. deliverables/UCAS_HIAS_ROLLER_Presentation.html  (离线自包含交互式演示文稿，通过 doc_audit.py audit-html)
-3. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf   (36 页高清 PDF，本地霞鹜文楷嵌入)
+3. deliverables/UCAS_HIAS_ROLLER_Presentation.pdf   (58 页高清 PDF，本地霞鹜文楷嵌入)
 """
 
 import os
@@ -245,12 +245,12 @@ def _draw_footer(slide, idx, total):
 
 
 def build_pptx(out_pptx):
-    print("正在生成 36 页纯同色系 PPTX ...")
+    total = len(SLIDES)
+    print(f"正在生成 {total} 页纯同色系 PPTX ...")
     prs = pptx.Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
-    total = len(SLIDES)
 
     for s in SLIDES:
         slide = prs.slides.add_slide(blank)
@@ -332,16 +332,69 @@ def build_pptx(out_pptx):
                 run_url.font.color.rgb = C_WHITE
                 run_url.hyperlink.address = s["repo_url"]
 
+        elif stype == "divider":
+            bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(7.5))
+            bg.fill.solid()
+            bg.fill.fore_color.rgb = C_DEEP
+            bg.line.fill.background()
+
+            rail = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.16), Inches(7.5))
+            rail.fill.solid()
+            rail.fill.fore_color.rgb = C_MID
+            rail.line.fill.background()
+
+            tb_sec = slide.shapes.add_textbox(Inches(1.1), Inches(1.95), Inches(11.0), Inches(0.45))
+            p_sec = tb_sec.text_frame.paragraphs[0]
+            p_sec.text = s["section"]
+            p_sec.font.name = "Segoe UI"
+            p_sec.font.size = Pt(14)
+            p_sec.font.bold = True
+            p_sec.font.color.rgb = C_LIGHT
+
+            bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1.1), Inches(2.48), Inches(1.6), Inches(0.05))
+            bar.fill.solid()
+            bar.fill.fore_color.rgb = C_MID
+            bar.line.fill.background()
+
+            tb_t = slide.shapes.add_textbox(Inches(1.1), Inches(2.74), Inches(11.2), Inches(1.35))
+            tb_t.text_frame.word_wrap = True
+            p_t = tb_t.text_frame.paragraphs[0]
+            p_t.text = clean_text(s["title"])
+            p_t.font.name = "Microsoft YaHei"
+            p_t.font.size = Pt(34)
+            p_t.font.bold = True
+            p_t.font.color.rgb = C_WHITE
+
+            tb_s = slide.shapes.add_textbox(Inches(1.1), Inches(4.18), Inches(11.0), Inches(1.15))
+            tb_s.text_frame.word_wrap = True
+            p_s = tb_s.text_frame.paragraphs[0]
+            p_s.text = clean_text(s["subtitle"])
+            p_s.font.name = "Microsoft YaHei"
+            p_s.font.size = Pt(16)
+            p_s.font.color.rgb = C_LIGHT
+
+            tb_f = slide.shapes.add_textbox(Inches(1.1), Inches(6.75), Inches(11.2), Inches(0.35))
+            p_f = tb_f.text_frame.paragraphs[0]
+            p_f.text = f"UCAS HIAS · Parallel Computing Final Project   |   {s['id']} / {total}"
+            p_f.font.name = "Segoe UI"
+            p_f.font.size = Pt(9.5)
+            p_f.font.color.rgb = C_MID
+
         elif stype == "toc":
             _draw_canvas_and_header(slide, s["section"], s["title"], s["subtitle"])
             items = s.get("items", [])
+            rows_n = 3 if len(items) > 6 else 2
+            row_step = Inches(1.68) if rows_n == 3 else Inches(2.25)
+            card_h = Inches(1.48) if rows_n == 3 else Inches(1.95)
+            top_y = Inches(1.76) if rows_n == 3 else Inches(1.85)
             for idx, item in enumerate(items):
                 r, c = idx // 3, idx % 3
                 x = Inches(0.65) + c * Inches(4.08)
-                y = Inches(1.85) + r * Inches(2.25)
+                y = top_y + r * row_step
                 ls = item.split("\n")
-                _draw_slab(slide, x, y, Inches(3.86), Inches(1.95), ls[0], ls[1] if len(ls) > 1 else "", font_sz=11.0,
-                           accent_color=C_DEEP if idx < 5 else C_MID)
+                _draw_slab(slide, x, y, Inches(3.86), card_h, ls[0], ls[1] if len(ls) > 1 else "",
+                           font_sz=10.5 if rows_n == 3 else 11.0,
+                           accent_color=C_DEEP if idx < 6 else C_MID)
             _draw_footer(slide, s["id"], total)
 
         elif stype == "split_img":
@@ -527,7 +580,7 @@ def format_html_text(txt: str) -> str:
 def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=False):
     """
     生成高斯模糊 + 哑光质感视效混用（严禁液态玻璃）、纯同色系三档渐变（深蓝雾白 / 墨绿奶绿）
-    且支持浅/深双主题与键盘导航的交互式演示 HTML（同时通过 @media print 无缝导出 36 页 PDF）。
+    且支持浅/深双主题与键盘导航的交互式演示 HTML（同时通过 @media print 无缝导出全量高清 PDF）。
     """
     total = len(SLIDES)
     wenkai_link = ""
@@ -564,16 +617,27 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
   <ul class="cover-meta">{meta_li}</ul>
   {repo_h}
 </section>""")
+        elif st == "divider":
+            slides_html.append(f"""
+<section class="slide slide-divider{active_cls}" data-slide="{idx_s}">
+  <div class="div-sec">{html.escape(s['section'])}</div>
+  <div class="div-bar"></div>
+  <h2 class="div-title">{html.escape(clean_text(s['title']))}</h2>
+  <p class="div-sub">{html.escape(clean_text(s['subtitle']))}</p>
+  <div class="div-foot">UCAS HIAS · Parallel Computing Final Project &nbsp;|&nbsp; <span class="slide-num-tab">{s['id']:02d} / {total}</span></div>
+</section>""")
         else:
             body_html = ""
             if st == "toc":
                 cards = []
-                for idx, it in enumerate(s.get("items", [])):
+                items = s.get("items", [])
+                toc_cls = "toc-grid3" if len(items) > 6 else "toc-grid"
+                for idx, it in enumerate(items):
                     ls = it.split("\n")
-                    cls = "slab sec" if idx == 5 else "slab"
-                    sub_h = f"<div class='slab-b'>{html.escape(ls[1])}</div>" if len(ls) > 1 else ""
+                    cls = "slab sec" if idx >= 6 else "slab"
+                    sub_h = f"<div class='slab-b compact'>{html.escape(ls[1])}</div>" if len(ls) > 1 else ""
                     cards.append(f"<div class='{cls}'><div class='slab-t'>{html.escape(ls[0])}</div>{sub_h}</div>")
-                body_html = f"<div class='toc-grid'>{''.join(cards)}</div>"
+                body_html = f"<div class='{toc_cls}'>{''.join(cards)}</div>"
             elif st == "split_img":
                 pts_html = []
                 for i, p in enumerate(s.get("points", [])):
@@ -963,7 +1027,29 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
   .tbl-book tr:nth-child(even) td {{ background: var(--surface-slab); }}
   .tbl-book td:first-child {{ font-weight: 700; color: var(--tone-deep); }}
 
+  /* Section Divider Slide (Tone-on-Tone Deep Editorial) */
+  .slide-divider {{
+    background: linear-gradient(145deg, var(--tone-deep) 0%, var(--tone-deep-dark) 82%);
+    color: #FFFFFF;
+    padding: 8% 8.5%;
+    justify-content: center;
+    border-top: none;
+    border-left: 14px solid var(--tone-mid);
+  }}
+  [data-theme="dark"] .slide-divider {{
+    background: linear-gradient(145deg, #1F3A5F 0%, #101C2C 82%);
+  }}
+  [data-theme="dark"][data-palette="forest"] .slide-divider {{
+    background: linear-gradient(145deg, #2E463B 0%, #15221C 82%);
+  }}
+  .div-sec {{ color: #B4C7D9; font-family: "Segoe UI", sans-serif; font-size: 17px; font-weight: 600; letter-spacing: 0.8px; margin-bottom: 14px; }}
+  .div-bar {{ width: 112px; height: 4px; background: #90ABC4; margin-bottom: 22px; }}
+  .div-title {{ font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: clamp(28px, 3.1vw, 44px); font-weight: 800; color: #FFFFFF; margin: 0 0 16px 0; line-height: 1.22; }}
+  .div-sub {{ font-size: clamp(16px, 1.5vw, 21px); color: #DCE6EE; line-height: 1.48; margin: 0; max-width: 85%; }}
+  .div-foot {{ position: absolute; bottom: 5%; left: 8.5%; font-family: "Segoe UI", sans-serif; font-size: 13px; color: #9DB4C9; }}
+
   .toc-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 14px; height: 100%; padding: 8px 0; }}
+  .toc-grid3 {{ display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 12px; height: 100%; padding: 4px 0; }}
   .code-wrap {{ display: grid; grid-template-columns: 0.88fr 1.12fr; gap: 14px; height: 100%; }}
   .code-box {{
     background: var(--code-bg); color: var(--text-main); border: 1px solid var(--border-subtle); border-top: 2.5px solid var(--tone-deep);
@@ -980,15 +1066,15 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
     -webkit-backdrop-filter: blur(22px);
     border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-float);
-    max-width: 96vw; flex-wrap: nowrap; justify-content: center;
+    width: max-content; max-width: 96vw; flex-wrap: nowrap; justify-content: center;
   }}
   @media (max-width: 980px) {{
-    .control-dock {{ flex-wrap: wrap; }}
+    .control-dock {{ flex-wrap: wrap; width: auto; }}
   }}
   .dock-btn {{
     border: 1px solid var(--border-subtle); background: var(--surface-elevated);
     color: var(--text-main); border-radius: 9px; padding: 5px 10px;
-    font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0;
     transition: transform 0.16s var(--ease-spring), box-shadow 0.16s ease;
   }}
   .dock-btn:hover {{ transform: translateY(-1.5px); }}
@@ -996,11 +1082,12 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
   .dock-counter {{
     font-family: Consolas, monospace; font-variant-numeric: tabular-nums;
     font-size: 12px; font-weight: 700; color: var(--tone-deep); min-width: 54px; text-align: center;
+    white-space: nowrap; flex-shrink: 0;
   }}
 
   /* Milled Recessed Track (Negative Depth) */
   .recessed-track {{
-    width: 108px; height: 9px; border-radius: 99px;
+    width: 108px; height: 9px; border-radius: 99px; flex-shrink: 0;
     background: var(--surface-recessed);
     box-shadow: var(--recess-inner-shadow);
     cursor: pointer; position: relative; overflow: hidden;
@@ -1010,13 +1097,14 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
     border-radius: 99px; transition: width 0.22s ease;
   }}
   .segmented-well {{
-    display: inline-flex; padding: 3px; border-radius: 11px; gap: 3px;
+    display: inline-flex; padding: 3px; border-radius: 11px; gap: 3px; flex-shrink: 0;
     background: var(--surface-recessed);
     box-shadow: var(--recess-inner-shadow);
   }}
   .seg-btn {{
     border: none; background: transparent; color: var(--text-sub);
-    font-size: 11.8px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+    font-size: 11.8px; font-weight: 600; padding: 4px 10px; border-radius: 8px;
+    white-space: nowrap; flex-shrink: 0;
     cursor: pointer; transition: background 0.16s ease, color 0.16s ease;
   }}
   .seg-btn.active {{
@@ -1067,7 +1155,7 @@ def build_interactive_html(out_html, asset_prefix="../", embed_local_wenkai=Fals
       border-left: none; border-right: none; border-bottom: none;
       page-break-after: always;
     }}
-    .slide-cover {{ border-left: 16px solid var(--tone-mid) !important; }}
+    .slide-cover, .slide-divider {{ border-left: 16px solid var(--tone-mid) !important; }}
   }}
 </style>
 </head>
@@ -1263,7 +1351,7 @@ document.addEventListener('keydown', function(e) {{
 
 
 def export_pdf(html_path, pdf_path):
-    print(f"正在导出 36 页高清 PDF: {pdf_path} ...")
+    print(f"正在导出 {len(SLIDES)} 页高清 PDF: {pdf_path} ...")
     abs_html = os.path.abspath(html_path).replace("\\", "/")
     abs_pdf = os.path.abspath(pdf_path)
     cmd = [
@@ -1271,7 +1359,7 @@ def export_pdf(html_path, pdf_path):
         "--headless",
         "--disable-gpu",
         "--allow-file-access-from-files",
-        "--virtual-time-budget=4000",
+        "--virtual-time-budget=6000",
         "--no-pdf-header-footer",
         f"--print-to-pdf={abs_pdf}",
         f"file:///{abs_html}"
@@ -1284,16 +1372,27 @@ def export_pdf(html_path, pdf_path):
 
 def build_all_presentations():
     pptx_path       = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pptx")
+    staged_pptx     = os.path.join(BUILD_DIR, "UCAS_HIAS_ROLLER_Presentation.staged.pptx")
     deliver_html    = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.html")
     print_html_tmp  = os.path.join(BUILD_DIR, "UCAS_HIAS_ROLLER_Presentation_print.html")
     pdf_path        = os.path.join(DELIV_DIR, "UCAS_HIAS_ROLLER_Presentation.pdf")
 
-    build_pptx(pptx_path)
-    # 交付版交互 HTML（无本机绝对路径依赖，全平台离线打开即用）
-    build_interactive_html(deliver_html, asset_prefix="../", embed_local_wenkai=False)
-    # 本地打印用 HTML（挂载本地缓存的霞鹜文楷 WOFF2 以嵌入 PDF）
-    build_interactive_html(print_html_tmp, asset_prefix="../", embed_local_wenkai=True)
-    export_pdf(print_html_tmp, pdf_path)
+    only_pptx = "--only-pptx" in sys.argv
+    if not only_pptx:
+        # 交付版交互 HTML（无本机绝对路径依赖，全平台离线打开即用）
+        build_interactive_html(deliver_html, asset_prefix="../", embed_local_wenkai=False)
+        # 本地打印用 HTML（挂载本地缓存的霞鹜文楷 WOFF2 以嵌入 PDF）
+        build_interactive_html(print_html_tmp, asset_prefix="../", embed_local_wenkai=True)
+        export_pdf(print_html_tmp, pdf_path)
+
+    try:
+        build_pptx(pptx_path)
+        if os.path.exists(staged_pptx):
+            os.remove(staged_pptx)
+    except PermissionError:
+        build_pptx(staged_pptx)
+        print(f"[WARN] 目标文件正被其他程序占用，已暂存至: {staged_pptx}")
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
